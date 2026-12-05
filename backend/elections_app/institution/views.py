@@ -1,21 +1,19 @@
 from rest_framework import viewsets, status, serializers
 from rest_framework.parsers import MultiPartParser, FormParser
-from rest_framework.decorators import action, api_view, permission_classes, authentication_classes
+from rest_framework.decorators import action, api_view, permission_classes, authentication_classes, throttle_classes
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated, AllowAny, IsAuthenticatedOrReadOnly
-from rest_framework.authtoken.models import Token
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from django.shortcuts import get_object_or_404
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.contrib.auth.models import User
 from django.conf import settings
-from django.core.files.base import ContentFile
 
 from elections_app.models import Election, Candidate, Vote, Voter, Institution, AuditLog
 from elections_app.models import VoterImportFile
-from elections_app.utils import auto_close_election
+from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
+from elections_app.tally import tally
 from elections_app.institution.serializers import (
     ElectionSerializer, CandidateSerializer, VoterSerializer,
     InstitutionSerializer, InstitutionRegisterSerializer,
@@ -23,13 +21,8 @@ from elections_app.institution.serializers import (
 )
 from django.db.models import Count
 from django.db.models.functions import TruncMinute, TruncHour
-from django.core import signing
 from django.core.mail import send_mail
-from django.urls import reverse
-import datetime
 import logging
-import random
-from datetime import timedelta
 
 # Twilio import removed; SMS verification endpoints disabled (Option A)
 
@@ -107,6 +100,7 @@ def institution_register(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
+@throttle_classes([LoginRateThrottle])
 def institution_login(request):
     """Login an institution (via username/password)."""
     # Support legacy 'username' param, but prefer 'institution_name' for login
@@ -127,7 +121,7 @@ def institution_login(request):
     except Exception:
         return Response({'detail': 'Invalid credentials.'}, status=status.HTTP_401_UNAUTHORIZED)
     
-    token, _ = Token.objects.get_or_create(user=user)
+    token = issue_token(user)
     # Previously the system required email/SMS verification before login.
     # Verification has been disabled: allow login regardless of `is_verified`.
     return Response({
@@ -399,7 +393,7 @@ class InstitutionViewSet(viewsets.ModelViewSet):
             import json
             # Pour chaque électeur, ajouter ses votes au CSV
             for v in voters:
-                votes = list(Vote.objects.filter(voter=v).values('id', 'ballot_id', 'candidate_id', 'timestamp'))
+                votes = list(Vote.objects.filter(voter=v).values('id', 'election_id', 'timestamp'))
                 writer.writerow([v.identifier, v.name, v.eligible, v.created_at.isoformat(), json.dumps(votes, default=str)])
 
             # Récupérer le contenu du CSV de sauvegarde
@@ -418,7 +412,6 @@ class InstitutionViewSet(viewsets.ModelViewSet):
             if getattr(settings, 'AWS_S3_BUCKET_NAME', None):
                 try:
                     import boto3  # type: ignore
-                    from botocore.exceptions import BotoCoreError, ClientError  # type: ignore
                     s3 = boto3.client(
                         's3',
                         aws_access_key_id=getattr(settings, 'AWS_ACCESS_KEY_ID', None),
@@ -439,7 +432,8 @@ class InstitutionViewSet(viewsets.ModelViewSet):
                 return Response({'detail': 'Deleted.', 'backup_url': s3_url}, status=status.HTTP_200_OK)
             return Response({'detail': 'Deleted.', 'backup': backup_csv}, status=status.HTTP_200_OK)
         except Exception as e:
-            return Response({'detail': f'Error during force delete: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            logging.getLogger(__name__).exception('Error during force delete of import %s', file_id)
+            return Response({'detail': 'Error during force delete.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     @action(detail=False, methods=['get'])
     def voters_summary(self, request):
@@ -462,7 +456,7 @@ class ElectionViewSet(viewsets.ModelViewSet):
     """ViewSet for Elections (institution can CRUD, voter can list)."""
     queryset = Election.objects.all()
     serializer_class = ElectionSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly]
+    permission_classes = [IsInstitutionOwnerOrReadOnly]
 
     def get_queryset(self):
         """
@@ -476,10 +470,7 @@ class ElectionViewSet(viewsets.ModelViewSet):
         # Cas institution connectée (gestion)
         if user.is_authenticated and hasattr(user, 'institution'):
             institution = user.institution
-            qs = Election.objects.filter(institution=institution)
-            for e in qs:
-                pass  # Suppression de la clôture automatique
-            return qs
+            return Election.objects.filter(institution=institution)
 
         # Cas électeur ou anonyme : ne retourner que les élections ouvertes de l'institution demandée
         if institution_id:
@@ -682,14 +673,9 @@ class ElectionViewSet(viewsets.ModelViewSet):
                             continue
                 else:
                     # Si aucun id qualifié n'est fourni, prendre par défaut les 2 premiers par nombre de voix
-                    total_votes = Vote.objects.filter(election=election).count()
-                    counts = []
-                    for cand in election.candidates.all():
-                        vcount = Vote.objects.filter(election=election, candidate=cand).count()
-                        counts.append((cand, vcount))
-                    counts.sort(key=lambda x: x[1], reverse=True)
-                    top = [c for c, _ in counts][:2]
-                    for c in top:
+                    by_candidate, _nul, _total = tally(election)
+                    ranked = sorted(election.candidates.all(), key=lambda c: by_candidate.get(c.id, 0), reverse=True)
+                    for c in ranked[:2]:
                         Candidate.objects.create(
                             election=new_election,
                             name=c.name,
@@ -706,7 +692,7 @@ class ElectionViewSet(viewsets.ModelViewSet):
                 tb = traceback.format_exc()
                 logger.error('Exception creating second-round election: %s\n%s', str(e), tb)
                 # Return a helpful error message to the frontend (avoid leaking sensitive internals)
-                return Response({'detail': f'Error creating second-round election: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+                return Response({'detail': 'Error creating second-round election.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
         # Update the existing election for round 2
         if start_dt is not None:
@@ -733,7 +719,7 @@ class ElectionViewSet(viewsets.ModelViewSet):
         election.finalized_winner = candidate
         election.save()
         AuditLog.objects.create(action='finalize_winner', actor=request.user.username, detail={'election_id': election.id, 'winner_id': candidate.id})
-        return Response({'status': 'finalized', 'winner': CandidateSerializer(candidate).data}, status=status.HTTP_200_OK)
+        return Response({'status': 'finalized', 'winner': CandidateSerializer(candidate, context={'request': request}).data}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def open_election(self, request, pk=None):
@@ -759,32 +745,44 @@ class ElectionViewSet(viewsets.ModelViewSet):
         """Close all ballots of the election (set status to 'closed')."""
         election = self.get_object()
         now = timezone.now()
-        # With ballot removed, closing an election sets its end time
-        if not election.end:
+        # Fermer réellement l'élection : fin ramenée à maintenant si elle était plus tardive/absente
+        if not election.end or election.end > now:
             election.end = now
-            election.save()
+        election.closed = True
+        election.save()
 
         # Return closed ids as a list and include 'closed_ballots' for compatibility
         closed_ids = [election.id]
         AuditLog.objects.create(action='election_closed', actor=request.user.username, detail={'election_id': election.id, 'closed': closed_ids})
         return Response({'status': 'closed', 'closed': closed_ids, 'closed_ballots': closed_ids}, status=status.HTTP_200_OK)
 
+    def _require_owner(self, request, election):
+        """Les résultats et statistiques ne sont visibles que par l'institution propriétaire.
+
+        Sans cela, n'importe quel électeur (ou visiteur anonyme) pouvait lire les résultats
+        partiels pendant que le vote était encore ouvert.
+        """
+        institution = get_institution(request)
+        if institution is None or election.institution_id != institution.id:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Seule l'institution organisatrice peut consulter les résultats.")
+
     @action(detail=True, methods=['get'])
     def results(self, request, pk=None):
-        """Agrège les résultats pour toute l'élection (tous bulletins confondus)."""
+        """Agrège les résultats de l'élection à partir des bulletins anonymes (une seule requête SQL)."""
         election = self.get_object()
-        candidates = election.candidates.all()
-        # total des votes sur tous les bulletins pour cette élection
-        total_votes = Vote.objects.filter(election=election).count()
-        counts = []
-        for candidate in candidates:
-            vcount = Vote.objects.filter(election=election, candidate=candidate).count()
-            percent = round((vcount / total_votes) * 100, 2) if total_votes > 0 else 0.0
-            counts.append({'candidate_id': candidate.id, 'candidate_name': candidate.name, 'votes': vcount, 'percent': percent})
+        self._require_owner(request, election)
+        by_candidate, nul_count, total_votes = tally(election)
 
-        # ajouter le placeholder 'Vote nul'
-        nul_count = Vote.objects.filter(election=election, candidate__isnull=True).count()
-        counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': round((nul_count / total_votes) * 100, 2) if total_votes > 0 else 0.0})
+        def pct(n):
+            return round((n / total_votes) * 100, 2) if total_votes > 0 else 0.0
+
+        counts = []
+        for candidate in election.candidates.all():
+            vcount = by_candidate.get(candidate.id, 0)
+            counts.append({'candidate_id': candidate.id, 'candidate_name': candidate.name, 'votes': vcount, 'percent': pct(vcount)})
+        # placeholder 'Vote nul'
+        counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count)})
 
         response = {
             'election_id': election.id,
@@ -826,16 +824,20 @@ class ElectionViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['get'], url_path='timeline')
     def timeline(self, request, pk=None):
-        """Retourne une agrégation temporelle des votes pour l'élection.
+        """Retourne l'évolution de la participation (nombre de votants par intervalle).
+
+        Volontairement SANS détail par candidat : croiser l'heure exacte d'un vote avec son choix
+        permettrait de deviner pour qui un électeur a voté.
 
         Paramètres de requête :
         - unit : 'minute' (par défaut) ou 'hour'
         - start : datetime ISO (optionnel)
         - end : datetime ISO (optionnel)
 
-        Réponse : { timeline: [{ timestamp: ISO, total: int, by_candidate: [{candidate_id, votes}, ...] }, ...] }
+        Réponse : { timeline: [{ timestamp: ISO, total: int }, ...] }
         """
         election = self.get_object()
+        self._require_owner(request, election)
         unit = (request.query_params.get('unit') or 'minute').lower()
         start_raw = request.query_params.get('start')
         end_raw = request.query_params.get('end')
@@ -861,26 +863,19 @@ class ElectionViewSet(viewsets.ModelViewSet):
         else:
             trunc = TruncMinute('timestamp')
 
-        # Annotate counts per bucket and candidate
         rows = (
             qs.annotate(bucket=trunc)
-              .values('bucket', 'candidate')
-              .annotate(votes=Count('id'))
+              .values('bucket')
+              .annotate(total=Count('id'))
               .order_by('bucket')
         )
-
-        # Build timeline dict keyed by bucket
         timeline = {}
         for r in rows:
             b = r['bucket']
             if b is None:
                 continue
             key = b.isoformat()
-            if key not in timeline:
-                timeline[key] = {'timestamp': b.isoformat(), 'total': 0, 'by_candidate': []}
-            cid = r['candidate']
-            timeline[key]['by_candidate'].append({'candidate_id': cid, 'votes': r['votes']})
-            timeline[key]['total'] += r['votes']
+            timeline[key] = {'timestamp': key, 'total': r['total']}
 
         # Ensure timeline is returned sorted by timestamp
         out = [timeline[k] for k in sorted(timeline.keys())]
@@ -899,8 +894,10 @@ class CandidateViewSet(viewsets.ModelViewSet):
         return Candidate.objects.filter(election__institution=institution)
 
     def perform_create(self, serializer):
+        institution = get_object_or_404(Institution, user=self.request.user)
         election_id = self.request.data.get('election')
-        election = get_object_or_404(Election, id=election_id)
+        # L'élection doit appartenir à l'institution connectée (sinon on pourrait ajouter des candidats chez les autres)
+        election = get_object_or_404(Election, id=election_id, institution=institution)
         serializer.save(election=election)
         AuditLog.objects.create(action='candidate_added', actor=self.request.user.username, detail={'candidate_name': serializer.instance.name})
 
@@ -914,10 +911,6 @@ class VoterViewSet(viewsets.ModelViewSet):
         institution = get_object_or_404(Institution, user=self.request.user)
         return Voter.objects.filter(institution=institution)
 
-    def perform_create(self, serializer):
-        institution = get_object_or_404(Institution, user=self.request.user)
-        serializer.save(institution=institution)
-        AuditLog.objects.create(action='voter_added', actor=self.request.user.username, detail={'voter_id': serializer.instance.identifier})
     def perform_create(self, serializer):
         institution = get_object_or_404(Institution, user=self.request.user)
         serializer.save(institution=institution)

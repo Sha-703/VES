@@ -21,6 +21,7 @@ export default function VoterLogin() {
     try {
       const res = await voterLogin(form.identifier, form.institution_id, null, form.email);
       localStorage.setItem('voter_id', res.data.voter_id);
+      localStorage.setItem('voter_token', res.data.token); // Token d'API de l'électeur (obligatoire pour voter)
       localStorage.setItem('voter_identifier', form.identifier); // Stocke le matricule réel
       localStorage.setItem('voter_email', form.email); // Stocke l'email
       if (res.data.name) localStorage.setItem('voter_name', res.data.name);

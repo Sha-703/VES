@@ -142,9 +142,19 @@ CSRF_TRUSTED_ORIGINS = [
 # REST Framework configuration
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        # Token DRF avec durée de vie limitée (voir AUTH_TOKEN_TTL_HOURS)
+        'elections_app.auth.ExpiringTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+    # Anti force-brute sur la connexion institution (par IP)
+    'DEFAULT_THROTTLE_RATES': {
+        'login': os.environ.get('LOGIN_THROTTLE_RATE', '20/min'),
+    },
+    # Nombre de proxies devant l'application (Render = 1) pour lire la vraie IP du client
+    'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '1')),
 }
+
+# Durée de validité des tokens d'API (institution et électeur)
+AUTH_TOKEN_TTL_HOURS = int(os.environ.get('AUTH_TOKEN_TTL_HOURS', '24'))

@@ -81,3 +81,28 @@ def send_verification_email_async(voter_id, email, token):
     
     thread = threading.Thread(target=send_email, daemon=True)
     thread.start()
+
+
+def election_window_is_open(election):
+    """True si la fenêtre de vote de l'élection est ouverte maintenant.
+
+    Règles (identiques à ElectionSerializer.get_is_open) :
+    - start et end : ouvert si start <= maintenant < end ;
+    - start seul : ouvert si start <= maintenant ;
+    - sinon (end seul ou aucune date) : fermé ;
+    - une élection marquée `closed` est toujours fermée.
+    """
+    if getattr(election, 'closed', False):
+        return False
+    tz = timezone.get_current_timezone()
+    start, end = election.start, election.end
+    if start and timezone.is_naive(start):
+        start = timezone.make_aware(start, tz)
+    if end and timezone.is_naive(end):
+        end = timezone.make_aware(end, tz)
+    now = timezone.now()
+    if start and end:
+        return start <= now < end
+    if start:
+        return start <= now
+    return False

@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import models
 from django.utils import timezone
 from django.db.models import Q
@@ -84,6 +86,9 @@ class Voter(models.Model):
     import_file = models.ForeignKey('VoterImportFile', null=True, blank=True, on_delete=models.SET_NULL, related_name='voters')
     created_at = models.DateTimeField(auto_now_add=True)
     email_verification_token = models.CharField(max_length=64, blank=True, null=True)
+    # Compte technique utilisé uniquement pour émettre le token d'API de l'électeur (lien explicite,
+    # on ne se base plus sur une convention de nom d'utilisateur qui pouvait entrer en collision).
+    user = models.OneToOneField(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='voter_profile')
 
     class Meta:
         # Remplacer l'unicité par institution par des contraintes conditionnelles :
@@ -117,12 +122,12 @@ class VoterImportFile(models.Model):
 
 
 class Vote(models.Model):
-    """Enregistre un vote effectué par un électeur pour un candidat dans une élection."""
-    # Les votes sont liés à l'Election parente. L'ancien modèle `Ballot` a été supprimé.
+    """Émargement : enregistre QUE l'électeur X a voté dans l'élection Y.
+
+    Cette table ne contient volontairement AUCUN lien vers le candidat choisi : le contenu du
+    vote est stocké dans `Ballot`, sans référence à l'électeur (secret du scrutin).
+    """
     election = models.ForeignKey(Election, null=True, blank=True, on_delete=models.SET_NULL, related_name='votes')
-    # Un vote peut être exprimé sans candidat (vote nul/blanc). Autoriser NULL et
-    # utiliser SET_NULL pour que la suppression d'un candidat ne supprime pas les votes historiques.
-    candidate = models.ForeignKey(Candidate, null=True, blank=True, on_delete=models.SET_NULL, related_name='votes')
     voter = models.ForeignKey(Voter, on_delete=models.CASCADE, related_name='votes')
     timestamp = models.DateTimeField(default=timezone.now)
 
@@ -130,10 +135,27 @@ class Vote(models.Model):
         unique_together = ('election', 'voter')  # garantir un seul vote par électeur et par élection
 
     def __str__(self):
-        cand = self.candidate.name if self.candidate else 'Vote nul'
         if self.election:
-            return f"{self.voter.identifier} voted for {cand} in election {self.election.title}"
-        return f"{self.voter.identifier} voted for {cand}"
+            return f"{self.voter.identifier} a voté dans l'élection {self.election.title}"
+        return f"{self.voter.identifier} a voté"
+
+
+class Ballot(models.Model):
+    """Bulletin anonyme : le choix exprimé (candidat ou vote nul), sans aucun lien avec l'électeur.
+
+    - Clé primaire aléatoire (UUID) : pas d'ordre d'insertion exposé qui permettrait de rapprocher
+      un bulletin de la ligne d'émargement (`Vote`) correspondante.
+    - L'horodatage est volontairement arrondi à l'heure pour la même raison.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    election = models.ForeignKey(Election, on_delete=models.CASCADE, related_name='ballots')
+    # NULL = vote nul / blanc
+    candidate = models.ForeignKey(Candidate, null=True, blank=True, on_delete=models.SET_NULL, related_name='ballots')
+    cast_hour = models.DateTimeField()
+
+    def __str__(self):
+        cand = self.candidate.name if self.candidate else 'Vote nul'
+        return f"Bulletin ({cand}) - élection {self.election_id}"
 
 
 class ElectionVoterEligibility(models.Model):

@@ -1,15 +1,28 @@
 from django.contrib import admin
 from django.contrib.admin.sites import AlreadyRegistered
-from elections_app.models import Vote
+
+from elections_app.models import Vote, Ballot
 
 
 class VoteAdmin(admin.ModelAdmin):
-    list_display = ('election', 'candidate', 'voter', 'timestamp')
+    """Émargement uniquement : qui a voté et quand, jamais pour qui."""
+    list_display = ('election', 'voter', 'timestamp')
 
 
- # Enregistrer Vote uniquement si non déjà enregistré par un autre module
-try:
-    admin.site.register(Vote, VoteAdmin)
-except AlreadyRegistered:
-    # déjà enregistré ailleurs (on peut ignorer)
-    pass
+class BallotAdmin(admin.ModelAdmin):
+    """Bulletins anonymes (lecture seule : on ne doit pas pouvoir les modifier à la main)."""
+    list_display = ('election', 'candidate', 'cast_hour')
+    readonly_fields = ('election', 'candidate', 'cast_hour')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+for model, model_admin in ((Vote, VoteAdmin), (Ballot, BallotAdmin)):
+    try:
+        admin.site.register(model, model_admin)
+    except AlreadyRegistered:
+        pass

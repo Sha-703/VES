@@ -23,8 +23,11 @@ const loginCache = {
 };
 
 // Ajoute le token aux requêtes si disponible
+// Les routes /votes/ utilisent le token de l'électeur ; tout le reste utilise celui de l'institution.
+const isVoterUrl = (url = '') => url.includes('/votes/');
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+  const token = localStorage.getItem(isVoterUrl(config.url) ? 'voter_token' : 'token');
   // Attache le token uniquement s'il est non vide (évite d'envoyer 'null'/'undefined')
   if (token && token !== 'null' && token !== 'undefined') {
     config.headers.Authorization = `Token ${token}`;
@@ -39,6 +42,14 @@ api.interceptors.response.use(
     if (error.response && error.response.status === 401) {
       const requestUrl = error.config?.url || '';
       const isAuthFlow = requestUrl.includes('/auth/institution/login/') || requestUrl.includes('/auth/voter/login/') || requestUrl.includes('/auth/institution/register/') || requestUrl.includes('/auth/voter/verify_email/');
+
+      if (isVoterUrl(requestUrl)) {
+        // Session électeur expirée ou invalide : on nettoie et on renvoie vers la connexion électeur
+        localStorage.removeItem('voter_token');
+        localStorage.removeItem('voter_id');
+        if (typeof window !== 'undefined') window.location.hash = '#/voter/login';
+        return Promise.reject(error);
+      }
 
       // Nettoie le token pour forcer la reconnexion
       localStorage.removeItem('token');
@@ -233,8 +244,10 @@ export const deleteImportFile = (institutionId, fileId) => api.post(`/institutio
 export const forceDeleteImportFile = (institutionId, fileId) => api.post(`/institutions/${institutionId}/imports/force_delete/`, { file_id: fileId });
 
 // Votes
+// L'électeur est identifié par son token (en-tête Authorization), jamais par un paramètre :
+// `voter_id` est conservé dans la signature pour compatibilité mais n'est plus envoyé.
 export const castVote = (ballot_id, candidate_id, voter_id, election_id = null) => {
-  const payload = { ballot_id, candidate_id, voter_id };
+  const payload = { ballot_id, candidate_id };
   // Inclure election_id si fourni (supporte le vote au niveau de l'élection)
   if (election_id !== null && election_id !== undefined) payload.election_id = election_id;
   return api.post('/votes/cast_vote/', payload);
@@ -242,7 +255,7 @@ export const castVote = (ballot_id, candidate_id, voter_id, election_id = null) 
 
 // Vérifie si un électeur a déjà voté dans une élection
 export const checkHasVoted = (voter_id, election_id) =>
-  api.get('/votes/has_voted/', { params: { voter_id, election_id } });
+  api.get('/votes/has_voted/', { params: { election_id } });
 
 export default api;
 export { API_BASE };

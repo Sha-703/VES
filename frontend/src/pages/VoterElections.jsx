@@ -53,6 +53,8 @@ export default function VoterElections() {
 
   const handleLogout = () => {
     localStorage.removeItem('voter_id');
+    localStorage.removeItem('voter_token');
+    localStorage.removeItem('voter_identifier');
     localStorage.removeItem('voter_name');
     localStorage.removeItem('institution_id');
     navigate('/');

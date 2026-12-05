@@ -14,10 +14,11 @@ export default function VoteElection() {
   const [loadingElection, setLoadingElection] = useState(true);
 
   const voterId = localStorage.getItem('voter_id');
+  const voterToken = localStorage.getItem('voter_token');
   const voterName = localStorage.getItem('voter_name');
 
   useEffect(() => {
-    if (!voterId || voterId === 'undefined' || voterId === 'null') {
+    if (!voterId || voterId === 'undefined' || voterId === 'null' || !voterToken) {
       setError("Session expirée ou identifiant électeur manquant. Veuillez vous reconnecter.");
       setTimeout(() => navigate('/voter/login'), 2000);
       return;

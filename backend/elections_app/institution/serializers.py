@@ -1,8 +1,7 @@
 from rest_framework import serializers
 from elections_app.models import Institution, Election, Candidate, Voter, AuditLog, Vote
-from django.db.models import Q
+from elections_app.auth import get_institution
 from django.contrib.auth.models import User
-from rest_framework import serializers
 from django.utils import timezone
 
 
@@ -61,7 +60,13 @@ class CandidateSerializer(serializers.ModelSerializer):
         return obj.photo.url if obj.photo else None
 
     def get_vote_count(self, obj):
-        return obj.votes.count()
+        # Les voix par candidat ne sont visibles que par l'institution propriétaire : sinon tout
+        # visiteur voyait les résultats partiels pendant le vote.
+        request = self.context.get('request')
+        institution = get_institution(request) if request else None
+        if institution is None or institution.id != obj.election.institution_id:
+            return None
+        return obj.ballots.count()
     
     def to_representation(self, instance):
         """Override to return absolute URL for photo in responses."""
@@ -117,7 +122,7 @@ class ElectionSerializer(serializers.ModelSerializer):
     def get_voted_voters_count(self, obj):
         try:
             # compter les électeurs distincts ayant au moins un vote pour cette élection
-            return Vote.objects.filter(election=obj).values('voter').distinct().count()
+            return Vote.objects.filter(election=obj).count()
         except Exception:
             return 0
 

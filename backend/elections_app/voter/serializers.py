@@ -12,7 +12,8 @@ class VoterLoginSerializer(serializers.Serializer):
 
 
 class VoteSerializer(serializers.ModelSerializer):
+    """Émargement (qui a voté) : ne contient jamais le choix du votant."""
     class Meta:
         model = Vote
-        fields = ('id', 'election', 'candidate', 'voter', 'timestamp')
+        fields = ('id', 'election', 'voter', 'timestamp')
         read_only_fields = ('id', 'voter', 'timestamp')
