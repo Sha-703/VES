@@ -64,9 +64,18 @@ class CandidateSerializer(serializers.ModelSerializer):
         # visiteur voyait les résultats partiels pendant le vote.
         request = self.context.get('request')
         institution = get_institution(request) if request else None
-        if institution is None or institution.id != obj.election.institution_id:
+        if institution is None:
             return None
-        return obj.ballots.count()
+        # Ensemble des élections de l'institution, calculé une seule fois par requête (évite 1 requête par candidat)
+        owned = self.context.get('_owned_election_ids')
+        if owned is None:
+            owned = set(institution.elections.values_list('id', flat=True))
+            self.context['_owned_election_ids'] = owned
+        if obj.election_id not in owned:
+            return None
+        # Compte pré-calculé par ElectionViewSet.get_queryset quand disponible
+        count = getattr(obj, '_ballot_count', None)
+        return count if count is not None else obj.ballots.count()
     
     def to_representation(self, instance):
         """Override to return absolute URL for photo in responses."""

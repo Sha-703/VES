@@ -1,9 +1,24 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../assets/logo-white.svg';
 
 export default function Home() {
   const navigate = useNavigate();
+  // L'espace institution est masqué par défaut : Ctrl + Espace l'affiche ou le masque, Échap le masque.
+  const [showInstitution, setShowInstitution] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.ctrlKey && !e.altKey && !e.metaKey && (e.code === 'Space' || e.key === ' ')) {
+        e.preventDefault();
+        setShowInstitution((v) => !v);
+      } else if (e.key === 'Escape') {
+        setShowInstitution(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div>
@@ -34,19 +49,28 @@ export default function Home() {
       </div>
 
       <div className="container">
-        <div className="grid" style={{ marginBottom: '40px' }}>
-          <div className="card" style={{ textAlign: 'center' }}>
-            <h2>Pour les Institutions</h2>
-            <p>Créez vos élections, gérez les candidats et suivez les résultats en temps réel</p>
-            <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <button onClick={() => navigate('/institution/login')} className="btn-primary">
-                Se connecter
-              </button>
-              <button onClick={() => navigate('/institution/register')} className="btn-secondary">
-                S'inscrire
-              </button>
+        <div
+          className="grid"
+          style={{
+            marginBottom: '40px',
+            // un seul bloc visible : on le centre et on limite sa largeur
+            ...(showInstitution ? {} : { gridTemplateColumns: 'minmax(0, 480px)', justifyContent: 'center' }),
+          }}
+        >
+          {showInstitution && (
+            <div className="card" style={{ textAlign: 'center' }} role="region" aria-label="Espace institution">
+              <h2>Pour les Institutions</h2>
+              <p>Créez vos élections, gérez les candidats et suivez les résultats en temps réel</p>
+              <div style={{ display: 'flex', gap: '10px', justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button onClick={() => navigate('/institution/login')} className="btn-primary">
+                  Se connecter
+                </button>
+                <button onClick={() => navigate('/institution/register')} className="btn-secondary">
+                  S'inscrire
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="card" style={{ textAlign: 'center' }}>
             <h2>Pour les Électeurs</h2>

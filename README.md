@@ -27,7 +27,7 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 
 ## Tests
 
-- Backend : `cd backend && python manage.py test elections_app` (24 tests : vote, anonymat des bulletins, permissions, résultats)
+- Backend : `cd backend && python manage.py test elections_app` (26 tests : vote, anonymat des bulletins, permissions, résultats)
 - Frontend : `cd frontend && npm run build`
 
 ## Variables d'environnement utiles
@@ -45,3 +45,7 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 - L'électeur est identifié par son token, jamais par un paramètre de la requête.
 - `Vote` = émargement (qui a voté). `Ballot` = bulletin anonyme (pour qui), sans lien avec l'électeur.
 - Résultats et statistiques réservés à l'institution organisatrice.
+
+## Accès institution
+
+Sur la page d'accueil, seul l'espace électeur est visible. **Ctrl + Espace** affiche (ou masque) l'espace institution ; **Échap** le masque. Ce n'est qu'une discrétion d'interface : la vraie protection reste côté serveur (mot de passe, limitation des tentatives, tokens à durée limitée). L'adresse `/#/institution/login` reste accessible directement.

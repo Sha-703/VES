@@ -248,3 +248,31 @@ class PermissionTests(BaseVotingTestCase):
         ]
         self.assertEqual(codes[:3], [401, 401, 401])
         self.assertIn(429, codes[3:])
+
+
+class DashboardQueryTests(BaseVotingTestCase):
+    def test_election_list_queries_do_not_grow_with_candidates(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        token = self.client.post('/api/auth/institution/login/', {'institution_name': 'ISP Test', 'password': 'pass12345'}, format='json').data['token']
+        self.auth(token)
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as ctx:
+                res = self.client.get('/api/elections/')
+                self.assertEqual(res.status_code, 200)
+            return len(ctx)
+
+        before = count_queries()
+        for i in range(6):
+            Candidate.objects.create(election=self.election, name=f'Extra {i}')
+        self.assertEqual(count_queries(), before)
+
+    def test_owner_sees_vote_counts_in_election_list(self):
+        self.auth(self.login_voter(self.v1)); self.cast(self.alice)
+        token = self.client.post('/api/auth/institution/login/', {'institution_name': 'ISP Test', 'password': 'pass12345'}, format='json').data['token']
+        self.auth(token)
+        data = self.client.get('/api/elections/').data
+        data = data if isinstance(data, list) else data['results']
+        counts = {c['name']: c['vote_count'] for c in data[0]['candidates']}
+        self.assertEqual(counts, {'Alice': 1, 'Bob': 0})

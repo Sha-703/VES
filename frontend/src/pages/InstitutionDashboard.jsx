@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { getElections, createElection, getMyInstitution, importVoters, importVotersPreview, getVoterSummary } from '../services/api';
 import { useNavigate, Link } from 'react-router-dom';
 import { FormContainer, FormField, Card, Alert } from '../components/FormComponents';
+
+// Graphiques chargés à part (Chart.js) pour afficher d'abord les cartes
+const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
 
 const styles = {
   container: {
@@ -128,7 +131,7 @@ export default function InstitutionDashboard() {
   useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
-      navigate('/');
+      navigate('/institution/login');
       return;
     }
     loadData();
@@ -167,7 +170,7 @@ export default function InstitutionDashboard() {
     } catch (err) {
       if (err.response?.status === 401) {
         localStorage.removeItem('token');
-        navigate('/');
+        navigate('/institution/login');
       } else {
         setError('Erreur de chargement');
       }
@@ -290,6 +293,11 @@ export default function InstitutionDashboard() {
           <div style={styles.metricSubtitle}>Lignes du dernier fichier importé</div>
         </div>
       </div>
+
+      {/* Graphiques : participation, statut, voix par candidat, évolution dans le temps */}
+      <Suspense fallback={<div className="card" role="status" style={{ marginBottom: 18 }}>Chargement des graphiques…</div>}>
+        <DashboardCharts elections={elections} eligibleVoters={voterSummary ? voterSummary.eligible_voters : null} />
+      </Suspense>
 
       {/* Section élections (pleine largeur) */}
       <div style={{ width: '100%', padding: '0 12px', boxSizing: 'border-box', marginTop: 8 }}>

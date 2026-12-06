@@ -19,7 +19,7 @@ from elections_app.institution.serializers import (
     InstitutionSerializer, InstitutionRegisterSerializer,
     VoterImportFileSerializer,
 )
-from django.db.models import Count
+from django.db.models import Count, Prefetch
 from django.db.models.functions import TruncMinute, TruncHour
 from django.core.mail import send_mail
 import logging
@@ -470,7 +470,10 @@ class ElectionViewSet(viewsets.ModelViewSet):
         # Cas institution connectée (gestion)
         if user.is_authenticated and hasattr(user, 'institution'):
             institution = user.institution
-            return Election.objects.filter(institution=institution)
+            # Voix par candidat calculées en une seule requête pour tout le tableau de bord
+            return Election.objects.filter(institution=institution).prefetch_related(
+                Prefetch('candidates', queryset=Candidate.objects.annotate(_ballot_count=Count('ballots')))
+            )
 
         # Cas électeur ou anonyme : ne retourner que les élections ouvertes de l'institution demandée
         if institution_id:
