@@ -183,6 +183,15 @@ class ResultsAccessTests(BaseVotingTestCase):
         self.assertEqual(by_name, {'Alice': 2, 'Bob': 0, 'Vote nul': 0})
         self.assertEqual(res.data['total_votes'], 2)
         self.assertEqual(res.data['participation_rate'], 100.0)
+        # champs dont la page de résultats a besoin (type de scrutin, seuils, participation, gagnant final)
+        self.assertEqual(res.data['scrutin_type'], 'majoritaire_1tour')
+        self.assertEqual(res.data['current_round'], 1)
+        self.assertEqual((res.data['eligible_voters'], res.data['voted_voters']), (2, 2))
+        self.assertIsNone(res.data['finalized_winner'])
+        self.election.finalized_winner = self.alice
+        self.election.save()
+        res = self.client.get(f'/api/elections/{self.election.id}/results/')
+        self.assertEqual(res.data['finalized_winner'], {'id': self.alice.id, 'name': 'Alice'})
 
     def test_vote_count_not_leaked_in_public_election_payload(self):
         self.vote_all()

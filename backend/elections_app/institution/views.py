@@ -569,15 +569,6 @@ class ElectionViewSet(viewsets.ModelViewSet):
         from rest_framework.exceptions import NotFound
         raise NotFound("Cette élection est fermée, n'est pas encore ouverte, ou vous n'y avez pas accès. Veuillez vérifier les dates d'ouverture ou contacter l'institution.")
 
-    def _get_participation_rate_for_election(self, election):
-        """Return participation rate (%) for the whole election based on eligible voters of the institution."""
-        institution = election.institution
-        total_eligible = institution.voters.filter(eligible=True).count()
-        if total_eligible == 0:
-            return 0
-        total_votes = Vote.objects.filter(election=election).count()
-        return round((total_votes / total_eligible) * 100, 2)
-
     @action(detail=True, methods=['post'])
     def advance_to_round2(self, request, pk=None):
         election = self.get_object()
@@ -784,11 +775,23 @@ class ElectionViewSet(viewsets.ModelViewSet):
         # placeholder 'Vote nul'
         counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count)})
 
+        # Participation : électeurs éligibles de l'institution et électeurs ayant déjà émargé
+        eligible_voters = election.institution.voters.filter(eligible=True).count()
+        voted_voters = Vote.objects.filter(election=election).count()
+        winner = election.finalized_winner
+
         response = {
             'election_id': election.id,
             'election_title': election.title,
+            'scrutin_type': election.scrutin_type,
+            'majority_threshold': float(election.majority_threshold) if election.majority_threshold is not None else 50.0,
+            'advance_threshold': float(election.advance_threshold) if election.advance_threshold is not None else 0.0,
+            'current_round': election.current_round,
+            'finalized_winner': {'id': winner.id, 'name': winner.name} if winner else None,
             'total_votes': total_votes,
-            'participation_rate': self._get_participation_rate_for_election(election),
+            'eligible_voters': eligible_voters,
+            'voted_voters': voted_voters,
+            'participation_rate': round((voted_voters / eligible_voters) * 100, 2) if eligible_voters else 0,
             'candidates': counts,
         }
 

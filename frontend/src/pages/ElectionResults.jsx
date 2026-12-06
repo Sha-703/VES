@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElectionResults, getElection, getVoters, getElectionTimeline, advanceToRound2 } from '../services/api';
+import { getElectionResults, getElectionTimeline, advanceToRound2 } from '../services/api';
 import { Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Card, Modal, Alert } from '../components/FormComponents';
@@ -27,30 +27,34 @@ export default function ElectionResults() {
   const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
-    // Chargement initial + actualisation toutes les 5 secondes
+    // Chargement initial, puis actualisation toutes les 10 s tant que l'onglet est visible
     let mounted = true;
-    const doLoad = async () => {
-      if (!mounted) return;
-      await loadResults();
-    };
-    doLoad();
+    loadResults(true);
     const iv = setInterval(() => {
-      loadResults();
-    }, 5000);
+      if (mounted && !document.hidden) loadResults(false);
+    }, 10000);
+    const onVisible = () => { if (mounted && !document.hidden) loadResults(false); };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       mounted = false;
       clearInterval(iv);
+      document.removeEventListener('visibilitychange', onVisible);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [electionId]);
 
-  const loadResults = async () => {
-    setError('');
+  const loadingRef = React.useRef(false);
+
+  const loadResults = async (initial = false) => {
     if (!electionId) {
       setError('Aucune élection sélectionnée.');
       return;
     }
-    setLoading(true);
+    // évite les requêtes qui se chevauchent si le serveur est lent
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    // le bandeau « Chargement » n'apparaît qu'au premier chargement (pas à chaque actualisation)
+    if (initial) setLoading(true);
     try {
       const res = await getElectionResults(electionId);
         if (res.data.candidates) {
@@ -85,6 +89,10 @@ export default function ElectionResults() {
           const majorityThreshold = (res.data.majority_threshold !== undefined && res.data.majority_threshold !== null) ? Number(res.data.majority_threshold) : 50;
           const currentRound = res.data.current_round || 1;
 
+          // participation fournie par l'API (une seule requête, plus de chargement de toute la liste d'électeurs)
+          setEligibleCount(res.data.eligible_voters ?? null);
+          setVotedCount(res.data.voted_voters ?? null);
+
           // trouver le leader
           const leader = withPercents.length ? withPercents[0] : null;
 
@@ -117,47 +125,30 @@ export default function ElectionResults() {
               if (leader) predicted = { type: 'top', candidate: leader.candidate_name, percent: leader.percent };
             }
             setPredictedWinner(predicted);
-            // load election details (for voted_voters_count)
-            try {
-              const elect = await getElection(electionId);
-              setVotedCount(elect.data?.voted_voters_count ?? null);
-            } catch (e) {
-              console.warn('Failed to load election details', e);
-              setVotedCount(null);
-            }
+          }
 
-            // load voters to compute eligible count
-            try {
-              const vs = await getVoters();
-              const votersList = vs.data || [];
-              const eligible = votersList.filter(v => v.eligible).length;
-              setEligibleCount(eligible);
-            } catch (e) {
-              console.warn('Failed to load voters', e);
-              setEligibleCount(null);
-            }
-            // load timeline (total votes by minute)
-            try {
-              const tl = await getElectionTimeline(electionId, { unit: 'minute' });
-              setTimeline((tl.data && tl.data.timeline) || []);
-            } catch (e) {
-              console.warn('Failed to load timeline', e);
-              setTimeline([]);
-            }
+          // évolution de la participation (nombre de votants par minute)
+          try {
+            const tl = await getElectionTimeline(electionId, { unit: 'minute' });
+            setTimeline((tl.data && tl.data.timeline) || []);
+          } catch (e) {
+            setTimeline([]);
           }
         } else {
-        setResults(res.data.results || []);
-        setMeta({ total_votes: res.data.total_votes || 0, participation_rate: res.data.participation_rate || 0, election_title: res.data.election_title });
-        setElectionStatus(null);
-        setQualifiedCandidates([]);
-        setPredictedWinner(null);
-        setFinalWinner(null);
-      }
+          setResults([]);
+        }
+        setError('');
     } catch (err) {
       console.error('loadResults', err);
-      setError('Impossible de charger les résultats');
+      if (err?.response?.status === 403) {
+        setError("Seule l'institution organisatrice peut consulter ces résultats.");
+      } else if (initial) {
+        setError('Impossible de charger les résultats');
+      }
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const data = {
@@ -260,7 +251,7 @@ export default function ElectionResults() {
           <div style={{ fontWeight: 700, marginBottom: 8 }}>Aucun résultat disponible</div>
           <div style={{ color: '#666', marginBottom: 12 }}>Aucun vote n'a encore été enregistré pour cette élection.</div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-small" onClick={loadResults}>Rafraîchir</button>
+            <button className="btn-small" onClick={() => loadResults(true)}>Rafraîchir</button>
             <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}`)}>Retour à l'élection</button>
           </div>
         </div>

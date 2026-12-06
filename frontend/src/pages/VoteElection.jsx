@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getElection, castVote, API_HOST } from '../services/api';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Alert } from '../components/FormComponents';
+import { Alert, Modal } from '../components/FormComponents';
 
 export default function VoteElection() {
   const { electionId } = useParams();
@@ -12,6 +12,8 @@ export default function VoteElection() {
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
   const [loadingElection, setLoadingElection] = useState(true);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const confirmButtonRef = useRef(null);
 
   const voterId = localStorage.getItem('voter_id');
   const voterToken = localStorage.getItem('voter_token');
@@ -51,12 +53,23 @@ export default function VoteElection() {
     }
   };
 
-  const handleVote = async () => {
+  // Libellé du choix affiché dans la fenêtre de confirmation
+  const selectedLabel = selectedCandidate === 'NULL'
+    ? 'Vote nul'
+    : (election?.candidates?.find((c) => c.id === selectedCandidate)?.name || '');
+
+  const closeConfirm = useCallback(() => { if (!loading) setConfirmOpen(false); }, [loading]);
+
+  const askConfirmation = () => {
     if (selectedCandidate === undefined) {
       setError('Veuillez sélectionner un candidat ou choisir "Vote nul"');
       return;
     }
+    setError('');
+    setConfirmOpen(true);
+  };
 
+  const handleVote = async () => {
     setLoading(true);
     setError('');
     try {
@@ -64,9 +77,19 @@ export default function VoteElection() {
       const candidateToSend = selectedCandidate === 'NULL' ? null : selectedCandidate;
       await castVote(null, candidateToSend, voterId, parseInt(electionId, 10));
       setSuccess('Votre vote a été enregistré avec succès!');
-      navigate('/voter/ballots');
+      // la liste des scrutins affiche le message de confirmation
+      navigate('/voter/ballots', { state: { voted: true } });
     } catch (err) {
-      setError(err.response?.data?.detail || 'Erreur lors du vote');
+      // on referme la fenêtre pour que le message d'erreur soit visible
+      setConfirmOpen(false);
+      const status = err.response?.status;
+      if (status === 409) {
+        setError('Vous avez déjà voté pour cette élection : votre vote a bien été pris en compte une première fois.');
+      } else if (status === 401) {
+        setError('Votre session a expiré. Veuillez vous reconnecter.');
+      } else {
+        setError(err.response?.data?.detail || 'Erreur lors du vote. Veuillez réessayer.');
+      }
     } finally {
       setLoading(false);
     }
@@ -103,89 +126,77 @@ export default function VoteElection() {
       {success && <Alert type="success">{success}</Alert>}
 
       <div className="card" style={{ marginTop: '30px' }}>
-        <h2>🗳️ Sélectionnez votre candidat</h2>
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-          gap: '12px',
-          marginTop: '20px'
-        }}>
-          {election.candidates?.map((candidate) => (
-            <div
-              key={candidate.id}
-              onClick={() => setSelectedCandidate(candidate.id)}
-              role="button"
-              tabIndex={0}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'stretch',
-                padding: '12px',
-                border: selectedCandidate === candidate.id ? '2px solid #007bff' : '1px solid #ddd',
-                backgroundColor: selectedCandidate === candidate.id ? '#e7f3ff' : '#fff',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease',
-                minHeight: 'auto'
-              }}
-            >
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', textAlign: 'center' }}>
+        {/* Un seul groupe de boutons radio : navigable au clavier (flèches), annoncé correctement par les lecteurs d'écran */}
+        <fieldset className="vote-fieldset">
+          <legend>🗳️ Sélectionnez votre candidat</legend>
+          <div className="vote-options">
+            {election.candidates?.map((candidate) => (
+              <label
+                key={candidate.id}
+                className={`vote-option${selectedCandidate === candidate.id ? ' is-selected' : ''}`}
+              >
                 {candidate.photo && (
-                  <img src={candidate.photo.startsWith('http') || candidate.photo.startsWith('blob:') ? candidate.photo : `${API_HOST}${candidate.photo}`} alt={candidate.name} style={{ width: '100%', maxWidth: '64px', height: '64px', objectFit: 'cover', borderRadius: 8 }} />
+                  <img
+                    src={candidate.photo.startsWith('http') || candidate.photo.startsWith('blob:') ? candidate.photo : `${API_HOST}${candidate.photo}`}
+                    alt=""
+                    loading="lazy"
+                  />
                 )}
-                <div style={{ flex: 1 }}>
-                  <h3 style={{ margin: '4px 0', fontSize: '1rem' }}>{candidate.name}</h3>
-                  {candidate.position && <p style={{ margin: '4px 0', fontSize: '0.85rem', fontWeight: 500 }}>{candidate.position}</p>}
-                </div>
+                <span className="vote-option__name">{candidate.name}</span>
+                {candidate.position && <span className="vote-option__meta">{candidate.position}</span>}
+                {candidate.bio && <span className="vote-option__meta">{candidate.bio}</span>}
                 <input
                   type="radio"
                   name="candidate"
                   value={candidate.id}
                   checked={selectedCandidate === candidate.id}
                   onChange={() => setSelectedCandidate(candidate.id)}
-                  style={{ marginTop: '4px', cursor: 'pointer' }}
                 />
-              </div>
-              {candidate.bio && <p style={{ marginTop: '8px', fontSize: '0.8rem', color: '#666', lineHeight: '1.4' }}>{candidate.bio}</p>}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="card" style={{ marginTop: '16px' }}>
-        <h3>Option alternative</h3>
-        <div
-          onClick={() => setSelectedCandidate('NULL')}
-          role="button"
-          tabIndex={0}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '12px',
-            border: selectedCandidate === 'NULL' ? '2px solid #007bff' : '1px solid #ddd',
-            backgroundColor: selectedCandidate === 'NULL' ? '#e7f3ff' : '#fff',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            marginTop: 8
-          }}
-        >
-          <div>
-            <h4 style={{ margin: 0 }}>Vote nul</h4>
-            <p style={{ margin: '6px 0 0 0', color: '#666' }}>Si vous souhaitez exprimer un vote blanc ou nul, choisissez cette option.</p>
+              </label>
+            ))}
+            <label className={`vote-option vote-option--row${selectedCandidate === 'NULL' ? ' is-selected' : ''}`}>
+              <span>
+                <span className="vote-option__name">Vote nul</span>
+                <span className="vote-option__meta" style={{ display: 'block' }}>
+                  Pour exprimer un vote blanc ou nul, choisissez cette option.
+                </span>
+              </span>
+              <input
+                type="radio"
+                name="candidate"
+                value="NULL"
+                checked={selectedCandidate === 'NULL'}
+                onChange={() => setSelectedCandidate('NULL')}
+              />
+            </label>
           </div>
-          <input type="radio" name="candidate" checked={selectedCandidate === 'NULL'} readOnly style={{ marginLeft: '8px' }} />
-        </div>
+        </fieldset>
       </div>
 
       <button
-        onClick={handleVote}
+        onClick={askConfirmation}
         disabled={!selectedCandidate || loading}
         className="btn-success"
         style={{ width: '100%', marginTop: '30px', padding: '16px', fontSize: '1.1rem', fontWeight: 'bold' }}
       >
-        {loading ? '⏳ Enregistrement...' : '✓ Confirmer mon vote'}
+        ✓ Valider mon choix
       </button>
+
+      <Modal title="Confirmer votre vote" open={confirmOpen} onClose={closeConfirm} initialFocusRef={confirmButtonRef}>
+        <p style={{ color: 'var(--dark)', marginBottom: 8 }}>Vous allez voter pour :</p>
+        <p style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--dark)', marginBottom: 12 }}>{selectedLabel}</p>
+        <p style={{ marginBottom: 20 }}>
+          <strong>Attention :</strong> ce choix est définitif. Une fois validé, vous ne pourrez plus le modifier.
+        </p>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <button className="btn-secondary" onClick={closeConfirm} disabled={loading} style={{ flex: '1 1 160px' }}>
+            Modifier mon choix
+          </button>
+          <button ref={confirmButtonRef} className="btn-success" onClick={handleVote} disabled={loading} style={{ flex: '1 1 160px' }}>
+            {loading ? '⏳ Enregistrement…' : 'Valider définitivement'}
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }

@@ -24,3 +24,24 @@ How to run (dev):
    - npm run dev
 
 This project (VES) provides simple models: Election, Candidate, Voter, Vote and basic API endpoints.
+
+## Tests
+
+- Backend : `cd backend && python manage.py test elections_app` (24 tests : vote, anonymat des bulletins, permissions, résultats)
+- Frontend : `cd frontend && npm run build`
+
+## Variables d'environnement utiles
+
+| Variable | Rôle | Défaut |
+|---|---|---|
+| `AUTH_TOKEN_TTL_HOURS` | Durée de validité des tokens (institution et électeur) | `24` |
+| `LOGIN_THROTTLE_RATE` | Limite de tentatives de connexion institution (par IP) | `20/min` |
+| `NUM_PROXIES` | Nombre de proxies devant l'API (Render = 1), pour lire la vraie IP | `1` |
+| `VITE_API_BASE_URL` | URL de l'API (frontend) | URL Render actuelle |
+| `VITE_GOOGLE_CLIENT_ID` | Identifiant client Google OAuth (frontend) | identifiant actuel |
+
+## Sécurité du vote (résumé)
+
+- L'électeur est identifié par son token, jamais par un paramètre de la requête.
+- `Vote` = émargement (qui a voté). `Ballot` = bulletin anonyme (pour qui), sans lien avec l'électeur.
+- Résultats et statistiques réservés à l'institution organisatrice.

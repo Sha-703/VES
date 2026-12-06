@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { getElections, checkHasVoted } from '../services/api';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { Alert } from '../components/FormComponents';
 
+// Dates affichées en français quel que soit le réglage du navigateur
+const formatDate = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+
 export default function VoterElections() {
+  const location = useLocation();
+  const justVoted = Boolean(location.state?.voted);
   const [ballots, setBallots] = useState([]);
   const [elections, setElections] = useState([]);
   const [error, setError] = useState('');
@@ -96,6 +101,7 @@ export default function VoterElections() {
       </div>
 
       <div className="container">
+        {justVoted && <Alert type="success">Votre vote a bien été enregistré. Merci de votre participation !</Alert>}
         {error && <Alert type="error">{error}</Alert>}
 
         {ballots.length === 0 ? (
@@ -119,7 +125,7 @@ export default function VoterElections() {
                     {election.description && <p className="voter-election-desc">{election.description}</p>}
 
                     <div className="voter-election-meta">
-                      <div>🕒 {new Date(election.start).toLocaleString()} → {new Date(election.end).toLocaleString()}</div>
+                      <div>🕒 {formatDate(election.start)} → {formatDate(election.end)}</div>
                     </div>
                   </div>
 
@@ -145,7 +151,7 @@ export default function VoterElections() {
                   {ballot.description && <p className="voter-election-desc">{ballot.description}</p>}
 
                   <div className="voter-election-meta">
-                    <div>🕒 {new Date(ballot.start).toLocaleString()} → {new Date(ballot.end).toLocaleString()}</div>
+                    <div>🕒 {formatDate(ballot.start)} → {formatDate(ballot.end)}</div>
                   </div>
                 </div>
 

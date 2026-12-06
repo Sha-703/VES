@@ -34,7 +34,7 @@ export function FormField({ label, type = 'text', name, value, onChange, require
 
 export function FormContainer({ children, title, onSubmit, submitText = 'Soumettre', loading = false }) {
   return (
-    <div className="flex-center" style={{ minHeight: '100vh', padding: '20px' }}>
+    <div className="flex-center" style={{ padding: '20px' }}>
       <div className="form-container">
         {title && <h2 style={{ marginTop: 0 }}>{title}</h2>}
         <form onSubmit={onSubmit}>
@@ -50,7 +50,8 @@ export function FormContainer({ children, title, onSubmit, submitText = 'Soumett
 
 export function Alert({ type = 'info', children }) {
   const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-error' : 'alert-info';
-  return <div className={`alert ${alertClass}`}>{children}</div>;
+  // role="alert" : les lecteurs d'écran annoncent le message dès qu'il apparaît
+  return <div className={`alert ${alertClass}`} role={type === 'error' ? 'alert' : 'status'}>{children}</div>;
 }
 
 export function Card({ children, title }) {
@@ -277,7 +278,7 @@ export function Modal({ title, children, onClose, open = false, initialFocusRef 
       <div className="modal-window" role="dialog" aria-modal="true" aria-label={title} ref={containerRef}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0 }}>{title}</h3>
-          <button onClick={onClose} className="btn-secondary">✕</button>
+          <button onClick={onClose} className="btn-secondary" aria-label="Fermer la fenêtre">✕</button>
         </div>
         <div>{children}</div>
       </div>

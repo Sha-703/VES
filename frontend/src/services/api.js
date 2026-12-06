@@ -15,16 +15,31 @@ const api = axios.create({
   timeout: 30000, // Augmenté à 30s pour les appels lents
 });
 
-// Cache simple pour les résultats de login (évite les requêtes répétées)
-const loginCache = {
-  institution: null,
-  voter: null,
-  expiresAt: 0,
-};
-
-// Ajoute le token aux requêtes si disponible
-// Les routes /votes/ utilisent le token de l'électeur ; tout le reste utilise celui de l'institution.
+// ---------------------------------------------------------------------------
+// Jetons : /votes/ utilise le token de l'électeur, tout le reste celui de l'institution.
+// ---------------------------------------------------------------------------
 const isVoterUrl = (url = '') => url.includes('/votes/');
+
+// ---------------------------------------------------------------------------
+// Serveur lent (hébergement gratuit Render qui « s'endort ») : après 4 s sans réponse on prévient
+// l'utilisateur via un évènement écouté par <ServerStatusBanner />.
+// ---------------------------------------------------------------------------
+const SLOW_AFTER_MS = 4000;
+let slowRequests = 0;
+const emit = (name) => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name));
+};
+const finishTimer = (config) => {
+  const meta = config && config.__timing;
+  if (!meta) return;
+  clearTimeout(meta.timer);
+  if (meta.slow) {
+    meta.slow = false;
+    slowRequests = Math.max(0, slowRequests - 1);
+    if (slowRequests === 0) emit('ves:slow-end');
+  }
+  config.__timing = null;
+};
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(isVoterUrl(config.url) ? 'voter_token' : 'token');
@@ -32,30 +47,76 @@ api.interceptors.request.use((config) => {
   if (token && token !== 'null' && token !== 'undefined') {
     config.headers.Authorization = `Token ${token}`;
   }
+  const meta = { slow: false };
+  meta.timer = setTimeout(() => {
+    meta.slow = true;
+    slowRequests += 1;
+    emit('ves:slow');
+  }, SLOW_AFTER_MS);
+  config.__timing = meta;
   return config;
 });
 
-// Intercepteur de réponse pour gérer l'absence ou l'invalidité du token
+// ---------------------------------------------------------------------------
+// Session expirée : on mémorise la raison pour l'afficher sur la page de connexion.
+// ---------------------------------------------------------------------------
+const SESSION_FLAG = 'ves_session_expired';
+export const consumeSessionExpired = (kind) => {
+  try {
+    const flag = sessionStorage.getItem(SESSION_FLAG);
+    if (flag === kind) {
+      sessionStorage.removeItem(SESSION_FLAG);
+      return true;
+    }
+  } catch (e) { /* stockage indisponible */ }
+  return false;
+};
+const markSessionExpired = (kind) => {
+  try { sessionStorage.setItem(SESSION_FLAG, kind); } catch (e) { /* ignoré */ }
+};
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const MAX_RETRIES = 2;
+
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
+  (response) => {
+    finishTimer(response.config);
+    return response;
+  },
+  async (error) => {
+    const config = error.config;
+    finishTimer(config);
+
+    // Relance automatique des LECTURES (GET) uniquement : serveur qui se réveille (502/503/504, timeout, coupure réseau).
+    // Jamais les POST (un vote ne doit pas être renvoyé deux fois par le client).
+    const isGet = config && (config.method || 'get').toLowerCase() === 'get';
+    const transient = !error.response || [502, 503, 504].includes(error.response.status);
+    if (isGet && transient && (config.__retries || 0) < MAX_RETRIES) {
+      config.__retries = (config.__retries || 0) + 1;
+      await sleep(1500 * config.__retries);
+      return api(config);
+    }
+
     if (error.response && error.response.status === 401) {
-      const requestUrl = error.config?.url || '';
+      const requestUrl = config?.url || '';
       const isAuthFlow = requestUrl.includes('/auth/institution/login/') || requestUrl.includes('/auth/voter/login/') || requestUrl.includes('/auth/institution/register/') || requestUrl.includes('/auth/voter/verify_email/');
 
       if (isVoterUrl(requestUrl)) {
         // Session électeur expirée ou invalide : on nettoie et on renvoie vers la connexion électeur
         localStorage.removeItem('voter_token');
         localStorage.removeItem('voter_id');
+        markSessionExpired('voter');
         if (typeof window !== 'undefined') window.location.hash = '#/voter/login';
         return Promise.reject(error);
       }
 
-      // Nettoie le token pour forcer la reconnexion
-      localStorage.removeItem('token');
-      // Redirige vers la page de connexion institution si possible
-      if (!isAuthFlow && typeof window !== 'undefined' && window.location.pathname !== '/institution/login') {
-        window.location.href = '/';
+      if (!isAuthFlow) {
+        // Session institution expirée : on nettoie et on renvoie vers la connexion institution
+        localStorage.removeItem('token');
+        markSessionExpired('institution');
+        if (typeof window !== 'undefined' && window.location.hash !== '#/institution/login') {
+          window.location.hash = '#/institution/login';
+        }
       }
     }
     return Promise.reject(error);

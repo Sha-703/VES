@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { voterLogin } from '../services/api';
+import { voterLogin, consumeSessionExpired } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { FormField, FormContainer, Alert } from '../components/FormComponents';
 
 export default function VoterLogin() {
   const [form, setForm] = useState({ identifier: '', institution_id: '', email: '' });
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => (consumeSessionExpired('voter') ? 'Votre session a expiré. Veuillez vous reconnecter pour voter.' : ''));
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -30,7 +30,9 @@ export default function VoterLogin() {
       navigate('/voter/google-verify');
     } catch (err) {
       const msg = err.response?.data?.detail;
-      if (msg && (msg.toLowerCase().includes('invalid credentials') || msg.toLowerCase().includes('identifiants invalides'))) {
+      if (!err.response) {
+        setError('Impossible de joindre le serveur. Vérifiez votre connexion internet puis réessayez.');
+      } else if (msg && (msg.toLowerCase().includes('invalid credentials') || msg.toLowerCase().includes('identifiants invalides'))) {
         setError('Identifiants incorrects. Veuillez vérifier votre matricule et le numéro de l’établissement.');
       } else {
         setError(msg || 'Matricule invalide ou institution incorrecte');
@@ -45,7 +47,10 @@ export default function VoterLogin() {
       {error && <Alert type="error">{error}</Alert>}
       <FormField
         label="Numéro établissement"
-        type="number"
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
         name="institution_id"
         value={form.institution_id}
         onChange={handleChange}
@@ -53,6 +58,8 @@ export default function VoterLogin() {
       />
       <FormField
         label="Matricule étudiant"
+        autoComplete="off"
+        autoCapitalize="characters"
         name="identifier"
         value={form.identifier}
         onChange={handleChange}
@@ -60,6 +67,7 @@ export default function VoterLogin() {
       />
       <FormField
         label="Email"
+        autoComplete="email"
         name="email"
         type="email"
         value={form.email}
