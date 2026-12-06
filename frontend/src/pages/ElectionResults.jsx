@@ -163,7 +163,7 @@ export default function ElectionResults() {
   };
 
   const timelineData = {
-    labels: timeline.map(t => new Date(t.timestamp).toLocaleTimeString()),
+    labels: timeline.map(t => new Date(t.timestamp).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })),
     datasets: [{
       label: 'Votes totaux',
       data: timeline.map(t => t.total),
@@ -176,7 +176,7 @@ export default function ElectionResults() {
     responsive: true,
     maintainAspectRatio: false,
     plugins: { legend: { display: false } },
-    scales: { x: { display: true }, y: { beginAtZero: true } }
+    scales: { x: { display: true, ticks: { maxTicksLimit: 6, maxRotation: 0 } }, y: { beginAtZero: true, ticks: { precision: 0 } } }
   };
 
   // Déterminer un titre et une couleur pour la carte de prédiction selon le type
@@ -229,14 +229,14 @@ export default function ElectionResults() {
   };
 
   return (
-    <div style={{ padding: 24, maxWidth: 1100, margin: '0 auto 60px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <div>
-          <button className="btn-secondary" onClick={() => navigate(-1)} style={{ marginRight: 8 }}>← Retour</button>
-          <h1 style={{ display: 'inline-block', marginLeft: 6 }}>{meta.election_title || 'Résultats de l\'élection'}</h1>
+    <div style={{ padding: 'clamp(8px, 3vw, 24px)', maxWidth: 1100, margin: '0 auto 60px' }}>
+      <div className="page-head" style={{ alignItems: 'center', marginBottom: 12 }}>
+        <div className="page-head__main">
+          <button className="btn-secondary" onClick={() => navigate(-1)}>← Retour</button>
+          <h1 className="page-title">{meta.election_title || 'Résultats de l\'élection'}</h1>
           <div style={{ color: '#666', fontSize: 13 }}>Résultats consolidés de l'élection</div>
         </div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div className="btn-row">
           <button className="btn-secondary" onClick={exportCSV}>Exporter CSV</button>
         </div>
       </div>
@@ -258,10 +258,10 @@ export default function ElectionResults() {
       )}
 
       <div style={{ display: 'grid', gap: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12 }}>
           {predictedWinner && (
             <Card>
-              <div style={{ minWidth: 160 }}>
+              <div>
                 <div style={{ color: predictionTitleColor, fontSize: 13 }}>{predictionTitle}</div>
                 <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>
                   {predictedWinner.type === 'absolute_majority' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (majorité absolue)`}
@@ -277,35 +277,35 @@ export default function ElectionResults() {
 
           {finalWinner && (
             <Card>
-              <div style={{ minWidth: 160 }}>
+              <div>
                 <div style={{ color: '#6b7280', fontSize: 13 }}>Décision finale</div>
                 <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>{finalWinner}</div>
               </div>
             </Card>
           )}
           <Card>
-            <div style={{ minWidth: 160 }}>
+            <div>
               <div style={{ color: '#6b7280', fontSize: 13 }}>Total éligibles</div>
               <div style={{ fontSize: 20, fontWeight: 700 }}>{eligibleCount !== null ? eligibleCount : '—'}</div>
             </div>
           </Card>
 
           <Card>
-            <div style={{ minWidth: 160 }}>
+            <div>
               <div style={{ color: '#6b7280', fontSize: 13 }}>Ont voté</div>
               <div style={{ fontSize: 20, fontWeight: 700 }}>{votedCount !== null ? votedCount : (meta.total_votes ?? 0)}</div>
             </div>
           </Card>
 
           <Card>
-            <div style={{ minWidth: 160 }}>
+            <div>
               <div style={{ color: '#6b7280', fontSize: 13 }}>Abstention</div>
               <div style={{ fontSize: 20, fontWeight: 700 }}>{(eligibleCount !== null && votedCount !== null) ? (eligibleCount - votedCount) : (eligibleCount !== null ? (eligibleCount - (meta.total_votes || 0)) : '—')}</div>
             </div>
           </Card>
 
           <Card>
-            <div style={{ minWidth: 160 }}>
+            <div>
               <div style={{ color: '#6b7280', fontSize: 13 }}>Taux de participation</div>
               <div style={{ fontSize: 20, fontWeight: 700 }}>{meta.participation_rate}%</div>
             </div>
@@ -313,7 +313,7 @@ export default function ElectionResults() {
 
           {/* Votes nuls */}
           <Card>
-            <div style={{ minWidth: 160 }}>
+            <div>
               <div style={{ color: '#6b7280', fontSize: 13 }}>Votes nuls / blancs</div>
               <div style={{ fontSize: 20, fontWeight: 700 }}>
                 {(() => {
@@ -328,7 +328,7 @@ export default function ElectionResults() {
           </Card>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 20 }}>
+        <div className="split-2">
           <div style={{ background: 'white', padding: 20, borderRadius: 12, boxShadow: 'var(--shadow)' }}>
             <div style={{ height: Math.max(160, results.length * 80) }}>
                 <Bar data={data} options={options} />

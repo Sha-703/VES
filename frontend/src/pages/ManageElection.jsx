@@ -8,7 +8,7 @@ const styles = {
   headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 20 },
   headerRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 260 },
   metricsGroup: { display: 'flex', gap: 12, marginTop: 10 },
-  metricCardSmall: { background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #eef2f7', textAlign: 'center', minWidth: 120 },
+  metricCardSmall: { background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #eef2f7', textAlign: 'center' },
   backBtn: { padding: '8px 14px', background: '#f3f4f6', color: '#111827', borderRadius: 8, border: 'none', cursor: 'pointer' },
   tabs: { display: 'flex', gap: 8, marginBottom: 18 },
   tab: { padding: '8px 14px', borderRadius: 8, background: '#eee', border: 'none', cursor: 'pointer', color: '#333' },
@@ -38,6 +38,7 @@ export default function ManageElection() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const pollRef = useRef(null);
   const [voterSearch, setVoterSearch] = useState('');
+  const [voterLimit, setVoterLimit] = useState(25);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', description: '' });
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -176,15 +177,17 @@ export default function ManageElection() {
     return <div style={{ padding: 40, textAlign: 'center' }}>Chargement…</div>;
   }
 
+  const filteredVoters = voters.filter(v => !voterSearch || `${v.name} ${v.identifier}`.toLowerCase().includes(voterSearch.toLowerCase()));
+
   return (
-    <div style={styles.container}>
-      <div style={styles.headerRow}>
-        <div>
+    <div className="page-wrap">
+      <div className="page-head">
+        <div className="page-head__main">
           <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
-          <h1 style={{ display: 'inline-block', marginLeft: 12 }}>{election.title}</h1>
+          <h1 className="page-title">{election.title}</h1>
           <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
         </div>
-        <div style={styles.headerRight}>
+        <div className="page-head__side">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {lastUpdated && (
                 <div style={{ fontSize: 12, color: '#444' }}>Dernière mise à jour: <strong>{lastUpdated.toLocaleTimeString()}</strong></div>
@@ -201,7 +204,7 @@ export default function ManageElection() {
             </div>
           </div>
 
-          <div style={styles.metricsGroup}>
+          <div className="stat-row">
             <div style={styles.metricCardSmall}>
               <div style={{ fontSize: 12, color: '#6b7280' }}>Total votants</div>
               <div style={{ fontSize: 18, fontWeight: 700 }}>{voters.length}</div>
@@ -212,7 +215,7 @@ export default function ManageElection() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10, minWidth: 180 }}>
+          <div className="action-stack">
             { /* Open/Close election button */ }
             {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? (
               <button className="btn-danger" style={{ width: '100%' }} disabled={openLoading} onClick={async () => {
@@ -300,10 +303,11 @@ export default function ManageElection() {
             {/* show operation feedback */}
             {successMessage && <div style={{ marginTop: 8 }}><Alert type="success">{successMessage}</Alert></div>}
             {error && <div style={{ marginTop: 8 }}><Alert type="error">{error}</Alert></div>}
-            <button className="btn-secondary" style={{ width: '100%' }} onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
-            <button className="btn-primary" style={{ width: '100%' }} onClick={() => setEditModalOpen(true)}>Modifier</button>
-            <button className="btn-danger" style={{ width: '100%' }} onClick={handleDeleteElection}>Supprimer</button>
-            <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
+            <button className="btn-primary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
+            <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
+            <button className="btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
+            {/* action destructrice : en dernier et à l'écart pour éviter un appui par erreur */}
+            <button className="btn-danger" style={{ marginTop: 14 }} onClick={handleDeleteElection}>Supprimer l'élection</button>
 
 
             <Modal title="Modifier l'élection" open={editModalOpen} onClose={() => setEditModalOpen(false)}>
@@ -327,20 +331,21 @@ export default function ManageElection() {
 
           </div>
         </div>
+      </div>
 
       {/* Votants tab removed per UX request; voters list shown by default */}
 
       {activeTab === 'voters' && (
         <div style={styles.section}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div className="toolbar">
             <h2 style={{ margin: 0 }}>Votants — {voters.length}</h2>
-            <div style={{ display: 'flex', gap: 8 }}>
-                <input placeholder="Rechercher par nom ou identifiant…" value={voterSearch} onChange={(e) => setVoterSearch(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', minWidth: 260 }} />
+            <div className="toolbar__controls">
+                <input aria-label="Rechercher un votant" placeholder="Rechercher par nom ou identifiant…" value={voterSearch} onChange={(e) => { setVoterSearch(e.target.value); setVoterLimit(25); }} />
                 <button className="btn-secondary" onClick={() => exportVotersCSV()} >Exporter CSV</button>
               </div>
           </div>
 
-          <div style={{ overflowX: 'auto', background: 'white', border: '1px solid #eee', borderRadius: 8 }}>
+          <div className="table-scroll">
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '1px solid #f1f1f1' }}>
@@ -350,7 +355,7 @@ export default function ManageElection() {
                 </tr>
               </thead>
               <tbody>
-                {voters.filter(v => !voterSearch || `${v.name} ${v.identifier}`.toLowerCase().includes(voterSearch.toLowerCase())).map((v, i) => (
+                {filteredVoters.slice(0, voterLimit).map((v, i) => (
                   <tr key={v.id} style={{ borderBottom: '1px solid #fafafa', background: i % 2 === 0 ? '#fff' : '#fbfbfb', ...styles.tableRow }}>
                     <td style={{ padding: 10 }}>{v.identifier}</td>
                     <td style={{ padding: 10 }}>{v.name || '—'}</td>
@@ -361,9 +366,16 @@ export default function ManageElection() {
               </tbody>
             </table>
           </div>
+          {filteredVoters.length > voterLimit && (
+            <div style={{ textAlign: 'center', marginTop: 12 }}>
+              <button className="btn-secondary" onClick={() => setVoterLimit((n) => n + 25)}>
+                Afficher plus ({filteredVoters.length - voterLimit} restants)
+              </button>
+            </div>
+          )}
+          {filteredVoters.length === 0 && <p style={{ textAlign: 'center', color: '#6b7280' }}>Aucun votant ne correspond à la recherche.</p>}
         </div>
       )}
-    </div>
     </div>
   );
 }

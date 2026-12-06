@@ -48,4 +48,4 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 
 ## Accès institution
 
-Sur la page d'accueil, seul l'espace électeur est visible. **Ctrl + Espace** affiche (ou masque) l'espace institution ; **Échap** le masque. Ce n'est qu'une discrétion d'interface : la vraie protection reste côté serveur (mot de passe, limitation des tentatives, tokens à durée limitée). L'adresse `/#/institution/login` reste accessible directement.
+Sur la page d'accueil, seul l'espace électeur est visible. Sur ordinateur, **Ctrl + Espace** affiche (ou masque) l'espace institution et **Échap** le masque. Sur téléphone/tablette, **5 appuis rapides (en 2 s) sur le titre « VES »** font la même chose. Ce n'est qu'une discrétion d'interface : la vraie protection reste côté serveur (mot de passe, limitation des tentatives, tokens à durée limitée). L'adresse `/#/institution/login` reste accessible directement.

@@ -1,11 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import logo from '../assets/logo-white.svg';
 
 export default function Home() {
   const navigate = useNavigate();
-  // L'espace institution est masqué par défaut : Ctrl + Espace l'affiche ou le masque, Échap le masque.
+  // L'espace institution est masqué par défaut :
+  //  - ordinateur : Ctrl + Espace l'affiche ou le masque, Échap le masque ;
+  //  - téléphone / tablette : 5 appuis rapides (en 2 s) sur le titre « VES ».
   const [showInstitution, setShowInstitution] = useState(false);
+  const tapsRef = useRef([]);
+
+  const onTitleTap = () => {
+    const now = Date.now();
+    tapsRef.current = [...tapsRef.current.filter((t) => now - t < 2000), now];
+    if (tapsRef.current.length >= 5) {
+      tapsRef.current = [];
+      setShowInstitution((v) => !v);
+    }
+  };
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -37,7 +49,11 @@ export default function Home() {
         <div style={{ position: 'relative', zIndex: 1 }}>
           <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '14px 22px', borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', boxShadow: '0 6px 20px rgba(2,6,23,0.12)', border: '1px solid rgba(255,255,255,0.06)', maxWidth: '100%' }}>
             <div style={{ textAlign: 'center' }}>
-              <h1 style={{ color: 'white', marginBottom: '6px', fontSize: 'clamp(1.5rem, 5vw, 2.4rem)' }}>
+              {/* Aucun indice visuel : pas de curseur, pas de surlignage au toucher, pas de zoom au double appui */}
+              <h1
+                onClick={onTitleTap}
+                style={{ color: 'white', marginBottom: '6px', fontSize: 'clamp(1.5rem, 5vw, 2.4rem)', userSelect: 'none', WebkitUserSelect: 'none', WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' }}
+              >
                 VES — Vote Électronique Sûr
               </h1>
               <p style={{ fontSize: 'clamp(0.9rem, 3vw, 1.05rem)', margin: 0, opacity: 0.95, color: 'white', fontWeight: 700 }}>

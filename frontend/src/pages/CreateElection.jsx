@@ -44,12 +44,11 @@ export default function CreateElection() {
     }
   };
 
-  const containerStyle = { maxWidth: 920, margin: '24px auto', padding: 18 };
+  const containerStyle = { maxWidth: 920, margin: '24px auto', padding: 'clamp(4px, 2vw, 18px)' };
   const cardStyle = { background: '#fff', border: '1px solid #e6e6e6', borderRadius: 12, padding: 18, boxShadow: '0 8px 22px rgba(15,23,42,0.06)' };
-  const headerStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 };
+  const headerStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 14 };
   const titleStyle = { margin: 0, fontSize: 22 };
   const subtitleStyle = { color: '#6b7280', marginTop: 6, fontSize: 13 };
-  const formRow = { display: 'grid', gridTemplateColumns: '1fr 320px', gap: 14, alignItems: 'start' };
 
   return (
     <div style={containerStyle}>
@@ -70,7 +69,7 @@ export default function CreateElection() {
         {success && <Alert type="success">{success}</Alert>}
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={formRow}>
+          <div className="form-split">
             <div>
               <label style={{ display: 'block', marginBottom: 8, fontSize: 13 }}>Titre</label>
               <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Ex. Élection du conseil 2025" required style={{ width: '100%', padding: 12, borderRadius: 8, border: '1px solid #ddd' }} />
@@ -100,7 +99,7 @@ export default function CreateElection() {
 
               <div style={{ marginTop: 18 }}>
                 <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 8 }}>Actions</div>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div className="btn-row">
                   <button type="submit" className="btn-primary" disabled={loading} style={{ padding: '10px 14px', fontSize: 14 }}>{loading ? 'Création…' : 'Créer l\'élection'}</button>
                   <button type="button" className="btn-secondary" onClick={() => navigate('/institution/dashboard')} style={{ padding: '10px 14px', fontSize: 14 }}>Annuler</button>
                 </div>

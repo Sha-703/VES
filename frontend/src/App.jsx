@@ -48,7 +48,7 @@ function App() {
           <header className="app-header" style={{ padding: '12px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
             <img src={logo} alt="VES logo" style={{ height: 40 }} />
           </header>
-          <main id="contenu-principal" tabIndex={-1} className="app-main" style={{ padding: 24 }}>
+          <main id="contenu-principal" tabIndex={-1} className="app-main">
             <Suspense fallback={<PageLoader />}>
             <Routes>
               {/* Accueil */}

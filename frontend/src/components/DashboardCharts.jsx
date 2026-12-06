@@ -18,6 +18,19 @@ const SLATE = '#64748b';
 const MAX_ELECTIONS_SHOWN = 8;
 const shorten = (txt = '', n = 22) => (txt.length > n ? `${txt.slice(0, n - 1)}…` : txt);
 
+// Découpe un libellé en 2 lignes max (Chart.js accepte un tableau de lignes) pour éviter les titres tronqués
+export function wrapLabel(txt = '', width = 18) {
+  const words = String(txt).split(/\s+/);
+  const lines = [];
+  let cur = '';
+  words.forEach((w) => {
+    if ((cur + ' ' + w).trim().length > width && cur) { lines.push(cur); cur = w; } else { cur = (cur + ' ' + w).trim(); }
+  });
+  if (cur) lines.push(cur);
+  if (lines.length > 2) return [lines[0], `${lines.slice(1).join(' ').slice(0, width - 1)}…`];
+  return lines;
+}
+
 // Statut d'une élection : ouverte / à venir / terminée
 export function electionStatus(e, now = new Date()) {
   if (e.is_open) return 'open';
@@ -112,7 +125,7 @@ export default function DashboardCharts({ elections = [], eligibleVoters = null 
   const votedData = recent.map((e) => e.voted_voters_count ?? 0);
   const remainingData = recent.map((e) => Math.max(eligible - (e.voted_voters_count ?? 0), 0));
   const participationData = {
-    labels: recent.map((e) => shorten(e.title)),
+    labels: recent.map((e) => wrapLabel(e.title)),
     datasets: [
       { label: 'Ont voté', data: votedData, backgroundColor: BLUE, borderRadius: 4 },
       ...(eligible ? [{ label: 'Pas encore voté', data: remainingData, backgroundColor: GREY, borderRadius: 4 }] : []),
@@ -153,7 +166,7 @@ export default function DashboardCharts({ elections = [], eligibleVoters = null 
   // --- 3. Voix par candidat (élection choisie) -----------------------------------------------
   const candidates = [...(selected?.candidates || [])].sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0));
   const candidatesData = {
-    labels: candidates.map((c) => shorten(c.name)),
+    labels: candidates.map((c) => wrapLabel(c.name)),
     datasets: [{ label: 'Voix', data: candidates.map((c) => c.vote_count || 0), backgroundColor: BLUE, borderRadius: 4 }],
   };
   const candidatesOptions = {

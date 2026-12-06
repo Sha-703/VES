@@ -97,8 +97,8 @@ export function CandidateCard({ candidate, onEdit, onDelete, isLoading }) {
             {candidate.position && <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{candidate.position}</div>}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-secondary" onClick={() => onEdit(candidate)} style={{ padding: '6px 8px' }} disabled={isLoading}>✏️</button>
-            <button className="btn-danger" onClick={() => onDelete(candidate)} style={{ padding: '6px 8px' }} disabled={isLoading}>🗑️</button>
+            <button className="btn-secondary" onClick={() => onEdit(candidate)} aria-label={`Modifier ${candidate.name}`} style={{ padding: '6px 8px', minWidth: 44 }} disabled={isLoading}>✏️</button>
+            <button className="btn-danger" onClick={() => onDelete(candidate)} aria-label={`Supprimer ${candidate.name}`} style={{ padding: '6px 8px', minWidth: 44 }} disabled={isLoading}>🗑️</button>
           </div>
         </div>
         {candidate.bio && <div style={{ marginTop: 8, color: 'var(--muted)', fontSize: '0.9rem' }}>{candidate.bio}</div>}

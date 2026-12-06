@@ -142,9 +142,11 @@ export default function VoteElection() {
                     loading="lazy"
                   />
                 )}
-                <span className="vote-option__name">{candidate.name}</span>
-                {candidate.position && <span className="vote-option__meta">{candidate.position}</span>}
-                {candidate.bio && <span className="vote-option__meta">{candidate.bio}</span>}
+                <span className="vote-option__body">
+                  <span className="vote-option__name">{candidate.name}</span>
+                  {candidate.position && <span className="vote-option__meta">{candidate.position}</span>}
+                  {candidate.bio && <span className="vote-option__meta">{candidate.bio}</span>}
+                </span>
                 <input
                   type="radio"
                   name="candidate"
@@ -154,12 +156,10 @@ export default function VoteElection() {
                 />
               </label>
             ))}
-            <label className={`vote-option vote-option--row${selectedCandidate === 'NULL' ? ' is-selected' : ''}`}>
-              <span>
+            <label className={`vote-option${selectedCandidate === 'NULL' ? ' is-selected' : ''}`}>
+              <span className="vote-option__body">
                 <span className="vote-option__name">Vote nul</span>
-                <span className="vote-option__meta" style={{ display: 'block' }}>
-                  Pour exprimer un vote blanc ou nul, choisissez cette option.
-                </span>
+                <span className="vote-option__meta">Pour exprimer un vote blanc ou nul, choisissez cette option.</span>
               </span>
               <input
                 type="radio"
