@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElectionResults, getElectionTimeline, advanceToRound2 } from '../services/api';
+import { getElectionResults, getElectionTimeline, advanceToRound2, downloadProcesVerbal, saveBlob, errorDetail } from '../services/api';
 import { Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Card, Modal, Alert } from '../components/FormComponents';
@@ -238,6 +238,10 @@ export default function ElectionResults() {
         </div>
         <div className="btn-row">
           <button className="btn-secondary" onClick={exportCSV}>Exporter CSV</button>
+          <button className="btn-primary" onClick={async () => {
+            try { saveBlob((await downloadProcesVerbal(electionId)).data, `proces-verbal-election-${electionId}.pdf`); }
+            catch (e) { setError(await errorDetail(e, 'Impossible de générer le procès-verbal.')); }
+          }}>Procès-verbal (PDF)</button>
         </div>
       </div>
 

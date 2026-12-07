@@ -17,6 +17,9 @@ class Institution(models.Model):
     verification_sent_at = models.DateTimeField(null=True, blank=True)
     # Numéro de téléphone optionnel pour vérification SMS
     phone_number = models.CharField(max_length=32, null=True, blank=True)
+    # Si activé, chaque électeur doit saisir son code d'accès individuel (remis par l'établissement)
+    # en plus de son matricule pour se connecter : un matricule seul n'est pas secret.
+    require_voter_code = models.BooleanField(default=False)
 
     def __str__(self):
         return self.name
@@ -89,6 +92,12 @@ class Voter(models.Model):
     # Compte technique utilisé uniquement pour émettre le token d'API de l'électeur (lien explicite,
     # on ne se base plus sur une convention de nom d'utilisateur qui pouvait entrer en collision).
     user = models.OneToOneField(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='voter_profile')
+    # Email déclaré par l'électeur (confirmation de vote, rappels). Non vérifié sauf `email_verified`.
+    email = models.EmailField(blank=True, default='')
+    # Code d'accès individuel : on ne stocke que son empreinte (HMAC), jamais le code en clair.
+    access_code_hash = models.CharField(max_length=64, blank=True, default='')
+    failed_logins = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         # Remplacer l'unicité par institution par des contraintes conditionnelles :

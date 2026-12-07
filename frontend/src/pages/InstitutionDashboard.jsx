@@ -5,6 +5,7 @@ import { FormContainer, FormField, Card, Alert } from '../components/FormCompone
 
 // Graphiques chargés à part (Chart.js) pour afficher d'abord les cartes
 const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
+import AccessCodesCard from '../components/AccessCodesCard';
 
 const styles = {
   container: {
@@ -344,6 +345,9 @@ export default function InstitutionDashboard() {
           ))}
         </div>
       </div>
+
+      {/* Sécurité de la connexion des électeurs : codes d'accès individuels */}
+      <AccessCodesCard />
 
       {/* Sélecteur d'élection pour ciblage de l'import */}
       <div style={{ width: '100%', padding: '12px', boxSizing: 'border-box', marginTop: 6 }}>

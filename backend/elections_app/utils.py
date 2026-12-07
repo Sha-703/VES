@@ -70,7 +70,7 @@ def send_verification_email_async(voter_id, email, token):
             # Recharger le voter pour s'assurer que le token est à jour
             voter = Voter.objects.get(id=voter_id)
             frontend_url = getattr(settings, 'FRONTEND_URL', 'https://vote-electronique-sur.onrender.com')
-            verify_link = f"{frontend_url}/voter/verify-email?token={token}&voter_id={voter.id}"
+            verify_link = f"{frontend_url.rstrip('/')}/#/voter/verify-email?token={token}&voter_id={voter.id}"
             subject = "Vérification de votre email pour le vote électronique"
             body = f"Bonjour,\n\nPour valider votre identité et accéder au vote, veuillez cliquer sur ce lien : {verify_link}\n\nSi vous n'êtes pas à l'origine de cette demande, ignorez ce message."
             from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@ves')
@@ -106,3 +106,77 @@ def election_window_is_open(election):
     if start:
         return start <= now
     return False
+
+
+def frontend_base_url():
+    from django.conf import settings
+    return getattr(settings, 'FRONTEND_URL', 'https://vote-electronique-sur.onrender.com').rstrip('/')
+
+
+def send_vote_confirmation_async(voter_id, election_id, voted_at):
+    """Email « vous avez voté » : indique la participation et une référence, JAMAIS le choix.
+
+    Envoyé dans un thread pour ne pas ralentir le vote ; les erreurs d'envoi sont ignorées
+    (le vote est déjà enregistré). Pour de gros volumes, utiliser une vraie file d'attente.
+    """
+    import threading
+
+    def send():
+        try:
+            from django.conf import settings
+            from django.core.mail import send_mail
+            from elections_app.codes import receipt_reference
+            from elections_app.models import Election, Voter
+            voter = Voter.objects.get(id=voter_id)
+            if not voter.email:
+                return
+            election = Election.objects.get(id=election_id)
+            ref = receipt_reference(election_id, voter_id, voted_at)
+            when = timezone.localtime(voted_at).strftime('%d/%m/%Y à %H:%M')
+            body = (
+                f"Bonjour {voter.name or ''},\n\n"
+                f"Votre vote dans l'élection « {election.title} » ({election.institution.name}) a bien été enregistré le {when}.\n"
+                f"Référence de participation : {ref}\n\n"
+                "Pour votre sécurité, votre choix n'est ni indiqué dans ce message ni conservé avec votre identité.\n"
+                "Si vous n'êtes pas à l'origine de ce vote, signalez-le immédiatement à votre établissement.\n"
+            )
+            send_mail(
+                f"Confirmation de votre vote — {election.title}", body,
+                getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@ves'), [voter.email], fail_silently=True,
+            )
+        except Exception:
+            pass
+
+    threading.Thread(target=send, daemon=True).start()
+
+
+def send_reminders_async(election_id, voter_ids):
+    """Envoie un rappel de vote aux électeurs indiqués, avec UNE connexion SMTP réutilisée."""
+    import threading
+
+    def send():
+        try:
+            from django.conf import settings
+            from django.core.mail import EmailMessage, get_connection
+            from elections_app.models import Election, Voter
+            election = Election.objects.get(id=election_id)
+            link = f"{frontend_base_url()}/#/voter/login"
+            end = timezone.localtime(election.end).strftime('%d/%m/%Y à %H:%M') if election.end else None
+            from_email = getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@ves')
+            connection = get_connection(fail_silently=True)
+            messages = []
+            for voter in Voter.objects.filter(id__in=voter_ids).exclude(email=''):
+                body = (
+                    f"Bonjour {voter.name or ''},\n\n"
+                    f"Vous n'avez pas encore voté dans l'élection « {election.title} » ({election.institution.name}).\n"
+                    + (f"Le vote se termine le {end}.\n" if end else "")
+                    + f"Voter maintenant : {link}\n\n"
+                    "Si vous avez déjà voté entre-temps, ignorez ce message.\n"
+                )
+                messages.append(EmailMessage(f"Rappel : votez dans « {election.title} »", body, from_email, [voter.email], connection=connection))
+            if messages:
+                connection.send_messages(messages)
+        except Exception:
+            pass
+
+    threading.Thread(target=send, daemon=True).start()

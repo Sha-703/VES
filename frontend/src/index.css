@@ -342,6 +342,12 @@ button:disabled, .button:disabled {
   margin-bottom: 1rem;
 }
 
+.alert-info {
+  background-color: #cfe2ff;
+  color: #084298;
+  border: 1px solid #9ec5fe;
+}
+
 .alert-success {
   background-color: #d4edda;
   color: #155724;
@@ -746,3 +752,16 @@ button:disabled, .button:disabled {
 }
 
 .split-2 > *, .form-split > * { min-width: 0; }
+
+/* ===== Attestation de vote ===== */
+.receipt__ref { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 2px dashed #9db8e8; border-radius: 10px; background: #f4f8ff; }
+.muted { color: var(--text-light); }
+
+@media print {
+  /* à l'impression, seule l'attestation apparaît */
+  .app-header, .app-footer, footer, .no-print, .skip-link, .server-banner { display: none !important; }
+  body, .app-root { background: #fff !important; }
+  .app-root::before, .app-root::after { display: none !important; }
+  .card, .receipt { box-shadow: none !important; border: 1px solid #999 !important; }
+  .alert { display: none !important; }
+}

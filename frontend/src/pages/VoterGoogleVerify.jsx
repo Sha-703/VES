@@ -13,6 +13,7 @@ export default function VoterGoogleVerify() {
   const identifier = localStorage.getItem('voter_identifier'); // Utilise le matricule réel
   const email = localStorage.getItem('voter_email');
   const voter_id = localStorage.getItem('voter_id');
+  const accessCode = sessionStorage.getItem('voter_access_code'); // saisi à l'étape précédente (si exigé)
 
   useEffect(() => {
     if (!voter_id || voter_id === 'undefined' || voter_id === 'null') {
@@ -26,8 +27,11 @@ export default function VoterGoogleVerify() {
     setError('');
     try {
       // On envoie le token Google au backend pour vérification
-      const res = await voterLogin(identifier, institution_id, credentialResponse.credential, email);
-      if (res.data.token) localStorage.setItem('token', res.data.token);
+      const res = await voterLogin(identifier, institution_id, credentialResponse.credential, email, accessCode);
+      // Cette connexion renouvelle le token : on mémorise le NOUVEAU token électeur
+      // (et surtout pas dans la clé 'token', réservée à l'institution).
+      if (res.data.token) localStorage.setItem('voter_token', res.data.token);
+      sessionStorage.removeItem('voter_access_code');
       navigate('/voter/ballots');
     } catch (err) {
       setError(err.response?.data?.detail || 'Erreur lors de la vérification Google.');

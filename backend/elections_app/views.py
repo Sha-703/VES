@@ -16,10 +16,11 @@ from elections_app.voter.views import (
     voter_login,
     VoteViewSet,
     verify_voter_email,
+    verify_receipt,
 )
 
 __all__ = [
     'institution_register', 'institution_login', 'voter_login',
     'InstitutionViewSet', 'ElectionViewSet', 'CandidateViewSet', 'VoterViewSet', 'VoteViewSet',
-    'verify_voter_email',
+    'verify_voter_email', 'verify_receipt',
 ]

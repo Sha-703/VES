@@ -14,6 +14,9 @@ from elections_app.models import Election, Candidate, Vote, Voter, Institution, 
 from elections_app.models import VoterImportFile
 from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
 from elections_app.tally import tally
+from elections_app.lock import ElectionLocked, election_is_locked, same_moment
+from elections_app.institution.voter_codes import VoterCodesMixin
+from elections_app.institution.election_reports import ElectionReportsMixin
 from elections_app.institution.serializers import (
     ElectionSerializer, CandidateSerializer, VoterSerializer,
     InstitutionSerializer, InstitutionRegisterSerializer,
@@ -452,11 +455,49 @@ class InstitutionViewSet(viewsets.ModelViewSet):
         return Response({'total_voters': total_voters, 'eligible_voters': eligible_voters, 'last_import': last_import_detail}, status=status.HTTP_200_OK)
 
 
-class ElectionViewSet(viewsets.ModelViewSet):
+class ElectionViewSet(ElectionReportsMixin, viewsets.ModelViewSet):
     """ViewSet for Elections (institution can CRUD, voter can list)."""
     queryset = Election.objects.all()
     serializer_class = ElectionSerializer
     permission_classes = [IsInstitutionOwnerOrReadOnly]
+
+    # Champs qui ne peuvent plus changer une fois l'élection verrouillée
+    LOCKED_FIELDS = ('scrutin_type', 'majority_threshold', 'advance_threshold')
+
+    def perform_update(self, serializer):
+        election = serializer.instance
+        data = serializer.validated_data
+        if election_is_locked(election):
+            changed = [f for f in self.LOCKED_FIELDS if f in data and data[f] != getattr(election, f)]
+            if 'start' in data and not same_moment(data['start'], election.start):
+                changed.append('start')
+            if changed:
+                raise ElectionLocked(
+                    "Élection verrouillée : le type de scrutin, les seuils et la date de début ne peuvent plus être modifiés "
+                    "une fois l'élection ouverte ou votée."
+                )
+            # Prolongation de la date de fin : autorisée, mais justifiée et tracée
+            if 'end' in data and not same_moment(data['end'], election.end):
+                new_end, old_end = data['end'], election.end
+                if new_end is None or (old_end is not None and new_end < old_end):
+                    raise ElectionLocked("Une élection verrouillée ne peut être que prolongée. Pour l'arrêter, utilisez « Fermer ».")
+                reason = str(self.request.data.get('extension_reason') or '').strip()
+                if len(reason) < 5:
+                    raise serializers.ValidationError({'extension_reason': "Indiquez le motif de la prolongation (au moins 5 caractères)."})
+                serializer.save()
+                AuditLog.objects.create(
+                    action='election_extended', actor=self.request.user.username,
+                    detail={'election_id': election.id, 'old_end': old_end.isoformat() if old_end else None, 'new_end': new_end.isoformat(), 'reason': reason},
+                )
+                return
+        serializer.save()
+        AuditLog.objects.create(action='election_updated', actor=self.request.user.username, detail={'election_id': election.id})
+
+    def perform_destroy(self, instance):
+        if Vote.objects.filter(election=instance).exists():
+            raise ElectionLocked("Impossible de supprimer une élection qui a déjà reçu des votes : fermez-la plutôt.")
+        AuditLog.objects.create(action='election_deleted', actor=self.request.user.username, detail={'election_id': instance.id, 'title': instance.title})
+        instance.delete()
 
     def get_queryset(self):
         """
@@ -904,11 +945,25 @@ class CandidateViewSet(viewsets.ModelViewSet):
         election_id = self.request.data.get('election')
         # L'élection doit appartenir à l'institution connectée (sinon on pourrait ajouter des candidats chez les autres)
         election = get_object_or_404(Election, id=election_id, institution=institution)
+        if election_is_locked(election):
+            raise ElectionLocked("Élection verrouillée : on ne peut plus ajouter de candidat une fois l'élection ouverte ou votée.")
         serializer.save(election=election)
-        AuditLog.objects.create(action='candidate_added', actor=self.request.user.username, detail={'candidate_name': serializer.instance.name})
+        AuditLog.objects.create(action='candidate_added', actor=self.request.user.username, detail={'election_id': election.id, 'candidate_name': serializer.instance.name})
+
+    def perform_update(self, serializer):
+        if election_is_locked(serializer.instance.election):
+            raise ElectionLocked("Élection verrouillée : les candidats ne peuvent plus être modifiés.")
+        serializer.save()
+        AuditLog.objects.create(action='candidate_updated', actor=self.request.user.username, detail={'election_id': serializer.instance.election_id, 'candidate_name': serializer.instance.name})
+
+    def perform_destroy(self, instance):
+        if election_is_locked(instance.election):
+            raise ElectionLocked("Élection verrouillée : les candidats ne peuvent plus être supprimés.")
+        AuditLog.objects.create(action='candidate_deleted', actor=self.request.user.username, detail={'election_id': instance.election_id, 'candidate_name': instance.name})
+        instance.delete()
 
 
-class VoterViewSet(viewsets.ModelViewSet):
+class VoterViewSet(VoterCodesMixin, viewsets.ModelViewSet):
     queryset = Voter.objects.all()
     serializer_class = VoterSerializer
     permission_classes = [IsAuthenticated]

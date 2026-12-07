@@ -98,10 +98,12 @@ class ElectionSerializer(serializers.ModelSerializer):
     finalized_winner = CandidateSerializer(read_only=True)
     start = serializers.DateTimeField(required=False, allow_null=True)
     end = serializers.DateTimeField(required=False, allow_null=True)
+    # Verrouillée : ouverte ou déjà votée -> règles, dates de début et candidats ne peuvent plus changer
+    locked = serializers.SerializerMethodField()
 
     class Meta:
         model = Election
-        fields = ('id', 'title', 'description', 'scrutin_type', 'majority_threshold', 'advance_threshold', 'start', 'end', 'current_round', 'finalized_winner', 'candidates', 'voted_voters_count', 'is_open', 'created_at')
+        fields = ('id', 'title', 'description', 'scrutin_type', 'majority_threshold', 'advance_threshold', 'start', 'end', 'current_round', 'finalized_winner', 'candidates', 'voted_voters_count', 'is_open', 'locked', 'created_at')
         read_only_fields = ('created_at',)
 
     def validate(self, data):
@@ -115,6 +117,7 @@ class ElectionSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         """Override to ensure context is passed to nested candidate serializers."""
         ret = super().to_representation(instance)
+        ret['locked'] = bool(ret.get('is_open') or ret.get('voted_voters_count'))
         # Explicitly pass context to candidates serializer (DRF doesn't do this automatically)
         candidates_serializer = CandidateSerializer(
             instance.candidates.all(),
@@ -127,6 +130,10 @@ class ElectionSerializer(serializers.ModelSerializer):
             winner_serializer = CandidateSerializer(instance.finalized_winner, context=self.context)
             ret['finalized_winner'] = winner_serializer.data
         return ret
+
+    def get_locked(self, obj):
+        # Valeur réelle calculée dans to_representation (évite une requête SQL de plus par élection)
+        return False
 
     def get_voted_voters_count(self, obj):
         try:

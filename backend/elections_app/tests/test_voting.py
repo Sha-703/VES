@@ -15,6 +15,9 @@ from elections_app.models import (
 
 class BaseVotingTestCase(APITestCase):
     def setUp(self):
+        # le compteur anti force-brute (cache) ne doit pas se propager d'un test à l'autre
+        from django.core.cache import cache
+        cache.clear()
         now = timezone.now()
         self.user = User.objects.create_user('admin1', 'a@x.cd', 'pass12345')
         self.inst = Institution.objects.create(user=self.user, name='ISP Test', is_verified=True)

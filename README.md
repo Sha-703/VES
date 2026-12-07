@@ -27,7 +27,7 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 
 ## Tests
 
-- Backend : `cd backend && python manage.py test elections_app` (26 tests : vote, anonymat des bulletins, permissions, résultats)
+- Backend : `cd backend && python manage.py test elections_app` (70 tests : vote, anonymat des bulletins, permissions, résultats, codes d'accès, gel d'élection, attestations, procès-verbal, rappels)
 - Frontend : `cd frontend && npm run build`
 
 ## Variables d'environnement utiles
@@ -49,3 +49,12 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 ## Accès institution
 
 Sur la page d'accueil, seul l'espace électeur est visible. Sur ordinateur, **Ctrl + Espace** affiche (ou masque) l'espace institution et **Échap** le masque. Sur téléphone/tablette, **5 appuis rapides (en 2 s) sur le titre « VES »** font la même chose. Ce n'est qu'une discrétion d'interface : la vraie protection reste côté serveur (mot de passe, limitation des tentatives, tokens à durée limitée). L'adresse `/#/institution/login` reste accessible directement.
+
+## Fonctionnalités de confiance (vote)
+
+- **Codes d'accès individuels** : l'institution génère un code par électeur (CSV, affiché une seule fois ; seule l'empreinte HMAC est stockée), puis peut exiger ce code à la connexion. 5 essais ratés = compte bloqué 15 minutes.
+- **Gel de l'élection** : dès qu'elle est ouverte ou a reçu un vote, le type de scrutin, les seuils, la date de début et les candidats ne changent plus. Seule la prolongation de la clôture reste possible, avec un motif obligatoire tracé dans le journal. Une élection qui a reçu des votes ne peut pas être supprimée.
+- **Attestation de participation** : après le vote, l'électeur reçoit une référence (HMAC) et une page imprimable, sans le choix exprimé. Une page publique `/#/verify` vérifie l'authenticité d'une référence. Un email de confirmation (sans le choix) est envoyé si l'électeur a déclaré une adresse.
+- **Procès-verbal PDF** (provisoire pendant le vote, final après) avec empreinte SHA-256 des résultats et des bulletins ; l'empreinte peut être recalculée dans VES pour détecter toute modification ultérieure.
+- **Journal d'audit** par élection (consultable, exportable en CSV) : ouverture/fermeture, prolongations, modifications, candidats, codes, rappels, PV. Il n'enregistre jamais le choix des électeurs.
+- **Rappels aux non-votants** (email, 1 par heure maximum) et message prêt à copier pour WhatsApp/SMS.

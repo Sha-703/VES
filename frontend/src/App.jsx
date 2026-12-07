@@ -22,6 +22,8 @@ const ImportHistory = lazy(() => import('./pages/ImportHistory'))
 const CreateElection = lazy(() => import('./pages/CreateElection'))
 const VoterElections = lazy(() => import('./pages/VoterElections'))
 const VoteElection = lazy(() => import('./pages/VoteElection'))
+const VoterReceipt = lazy(() => import('./pages/VoterReceipt'))
+const VerifyReceipt = lazy(() => import('./pages/VerifyReceipt'))
 const VoterEmailVerify = lazy(() => import('./pages/VoterEmailVerify'))
 const VoterGoogleVerify = lazy(() => import('./pages/VoterGoogleVerify'))
 
@@ -74,6 +76,8 @@ function App() {
               <Route path="/voter/ballots" element={<VoterElections />} />
               <Route path="/voter/vote_election/:electionId" element={<VoteElection />} />
               <Route path="/voter/verify-email" element={<VoterEmailVerify />} />
+              <Route path="/voter/receipt/:electionId" element={<VoterReceipt />} />
+              <Route path="/verify" element={<VerifyReceipt />} />
             </Routes>
             </Suspense>
           </main>

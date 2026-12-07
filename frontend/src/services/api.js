@@ -138,10 +138,11 @@ export const institutionLogin = (institution_name, password) =>
 
 // Authentification Votant
 // Ajout du token Google et de l'email pour la vérification OAuth
-export const voterLogin = (identifier, institution_id, google_token = null, email = null) => {
+export const voterLogin = (identifier, institution_id, google_token = null, email = null, access_code = null) => {
   const data = { identifier, institution_id };
   if (google_token) data.google_token = google_token;
   if (email) data.email = email;
+  if (access_code) data.access_code = access_code;
   return api.post('/auth/voter/login/', data);
 };
 
@@ -317,6 +318,59 @@ export const castVote = (ballot_id, candidate_id, voter_id, election_id = null) 
 // Vérifie si un électeur a déjà voté dans une élection
 export const checkHasVoted = (voter_id, election_id) =>
   api.get('/votes/has_voted/', { params: { election_id } });
+
+// ---------------------------------------------------------------------------
+// Attestation de vote (électeur)
+// ---------------------------------------------------------------------------
+export const getVoteReceipt = (election_id) => api.get('/votes/receipt/', { params: { election_id } });
+export const verifyReceipt = (ref) => api.get('/receipts/verify/', { params: { ref } });
+
+// ---------------------------------------------------------------------------
+// Codes d'accès des électeurs (institution)
+// ---------------------------------------------------------------------------
+export const getCodesStatus = () => api.get('/voters/codes_status/');
+export const generateAccessCodes = (regenerate = false) => api.post('/voters/generate_codes/', { regenerate }, { responseType: 'blob' });
+export const setCodePolicy = (require_code) => api.post('/voters/set_code_policy/', { require_code });
+
+// ---------------------------------------------------------------------------
+// Procès-verbal, journal d'audit, intégrité, rappels (institution)
+// ---------------------------------------------------------------------------
+export const downloadProcesVerbal = (id) => api.get(`/elections/${id}/proces_verbal/`, { responseType: 'blob' });
+export const getElectionAudit = (id) => api.get(`/elections/${id}/audit/`);
+export const downloadElectionAuditCsv = (id) => api.get(`/elections/${id}/audit/`, { params: { export: 'csv' }, responseType: 'blob' });
+export const getElectionIntegrity = (id) => api.get(`/elections/${id}/integrity/`);
+export const getReminderStatus = (id) => api.get(`/elections/${id}/reminder_status/`);
+export const sendReminders = (id) => api.post(`/elections/${id}/send_reminders/`);
+
+// Enregistre un Blob reçu de l'API comme fichier téléchargé
+export const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// Message d'erreur lisible, y compris quand la réponse d'erreur est un Blob (téléchargements)
+export const errorDetail = async (err, fallback = 'Une erreur est survenue.') => {
+  const data = err?.response?.data;
+  try {
+    if (data instanceof Blob) {
+      const text = await data.text();
+      return JSON.parse(text).detail || fallback;
+    }
+  } catch (e) { /* réponse non JSON */ }
+  if (!err?.response) return 'Impossible de joindre le serveur. Vérifiez votre connexion.';
+  if (data && typeof data === 'object') {
+    if (data.detail) return data.detail;
+    const first = Object.values(data)[0];
+    if (first) return Array.isArray(first) ? first[0] : String(first);
+  }
+  return fallback;
+};
 
 export default api;
 export { API_BASE };

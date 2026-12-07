@@ -82,7 +82,7 @@ export function Footer() {
   );
 }
 
-export function CandidateCard({ candidate, onEdit, onDelete, isLoading }) {
+export function CandidateCard({ candidate, onEdit, onDelete, isLoading, readOnly = false }) {
   return (
     <div className="candidate-card" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 12, borderRadius: 8, border: '1px solid var(--muted)', background: 'var(--card-bg)', opacity: isLoading ? 0.6 : 1, pointerEvents: isLoading ? 'none' : 'auto' }}>
       {candidate.photo ? (
@@ -96,10 +96,10 @@ export function CandidateCard({ candidate, onEdit, onDelete, isLoading }) {
             <div style={{ fontWeight: 700 }}>{candidate.name}</div>
             {candidate.position && <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{candidate.position}</div>}
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
+          {!readOnly && <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn-secondary" onClick={() => onEdit(candidate)} aria-label={`Modifier ${candidate.name}`} style={{ padding: '6px 8px', minWidth: 44 }} disabled={isLoading}>✏️</button>
             <button className="btn-danger" onClick={() => onDelete(candidate)} aria-label={`Supprimer ${candidate.name}`} style={{ padding: '6px 8px', minWidth: 44 }} disabled={isLoading}>🗑️</button>
-          </div>
+          </div>}
         </div>
         {candidate.bio && <div style={{ marginTop: 8, color: 'var(--muted)', fontSize: '0.9rem' }}>{candidate.bio}</div>}
       </div>
@@ -233,23 +233,32 @@ export function CandidateForm({ initial = {}, onSubmit, onCancel, submitText = '
 export function Modal({ title, children, onClose, open = false, initialFocusRef = null }) {
   const overlayRef = React.useRef(null);
   const containerRef = React.useRef(null);
+  // `onClose` est souvent une fonction recréée à chaque rendu : on la garde dans une ref pour que la
+  // configuration de la modale (focus, clavier) ne se refasse PAS à chaque frappe dans un champ.
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const FOCUSABLE = 'button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
 
     // Désactiver le scroll de la page pendant que la modale est ouverte
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const previouslyFocused = document.activeElement;
 
-    // Gestion du focus : préférer initialFocusRef, sinon focus sur le premier élément focusable
-    const focusTarget = initialFocusRef?.current || containerRef.current?.querySelector('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])');
+    // Focus initial : élément demandé, sinon premier champ de saisie, sinon premier bouton
+    const focusTarget = initialFocusRef?.current
+      || containerRef.current?.querySelector('input, textarea, select')
+      || containerRef.current?.querySelector(FOCUSABLE);
     if (focusTarget) focusTarget.focus();
 
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
       // Piège le focus dans la modale
-      if (e.key === 'Tab') {
-        const focusable = containerRef.current.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"]');
+      if (e.key === 'Tab' && containerRef.current) {
+        const focusable = containerRef.current.querySelectorAll(FOCUSABLE);
         if (!focusable.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -267,8 +276,10 @@ export function Modal({ title, children, onClose, open = false, initialFocusRef 
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = originalOverflow;
+      // rend le focus à l'élément qui a ouvert la modale
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
     };
-  }, [open, onClose, initialFocusRef]);
+  }, [open, initialFocusRef]);
 
   if (!open) return null;
 

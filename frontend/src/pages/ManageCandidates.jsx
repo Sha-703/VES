@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElection, addCandidate, updateCandidate, deleteCandidate } from '../services/api';
+import { getElection, addCandidate, updateCandidate, deleteCandidate, errorDetail } from '../services/api';
 import { CandidateCard, CandidateForm, Alert, Modal, Pagination } from '../components/FormComponents';
 
 export default function ManageCandidates() {
@@ -60,7 +60,7 @@ export default function ManageCandidates() {
     } catch (err) {
       console.error('Error adding candidate:', err); // DEBUG
       console.error('Error response:', err.response?.data); // DEBUG
-      setError('Erreur lors de l\'ajout du candidat');
+      setError(await errorDetail(err, 'Erreur lors de l\'ajout du candidat'));
       setLoadingMessage('');
     } finally {
       setIsLoading(false);
@@ -87,7 +87,7 @@ export default function ManageCandidates() {
       }
       setLoadingMessage('');
     } catch (err) {
-      setError('Erreur lors de la mise à jour');
+      setError(await errorDetail(err, 'Erreur lors de la mise à jour'));
       setLoadingMessage('');
     } finally {
       setIsLoading(false);
@@ -121,7 +121,7 @@ export default function ManageCandidates() {
       }
       setLoadingMessage('');
     } catch (err) {
-      setError('Erreur lors de la suppression');
+      setError(await errorDetail(err, 'Erreur lors de la suppression'));
       setConfirmOpen(false);
       setCandidateToDelete(null);
       setLoadingMessage('');
@@ -198,6 +198,12 @@ export default function ManageCandidates() {
       <h1>Gérer les candidats — {election.title}</h1>
       <p style={{ color: '#666' }}>{election.description}</p>
 
+      {election.locked && (
+        <Alert type="info">
+          🔒 <strong>Élection verrouillée.</strong> Elle est ouverte ou a déjà reçu des votes : la liste des candidats ne peut plus être modifiée,
+          pour garantir l'équité du scrutin.
+        </Alert>
+      )}
       {error && <Alert type="error">{error}</Alert>}
 
       <div className="card" style={{ padding: 16, marginTop: 18 }}>
@@ -207,7 +213,7 @@ export default function ManageCandidates() {
         </div>
 
         <div style={{ marginTop: 12 }}>
-          {editingCandidate ? (
+          {election.locked ? null : editingCandidate ? (
             <CandidateForm initial={{ name: editingCandidate.name, position: editingCandidate.position || '', bio: editingCandidate.bio || '', photo: editingCandidate.photo || null }} onSubmit={handleUpdate} onCancel={() => setEditingCandidate(null)} submitText="Mettre à jour" isLoading={isLoading} />
           ) : (
             <CandidateForm initial={{}} onSubmit={(f) => handleAdd(f, electionId)} onCancel={() => { setFilters({}); }} submitText="Ajouter" isLoading={isLoading} />
@@ -228,7 +234,7 @@ export default function ManageCandidates() {
               {(!paged.length) ? <div style={{ color: '#666' }}>Aucun candidat</div> : (
                 <>
                   {paged.map((c) => (
-                    <CandidateCard key={c.id} candidate={c} onEdit={() => setEditingCandidate(c)} onDelete={() => handleDelete(c)} isLoading={isLoading} />
+                    <CandidateCard key={c.id} candidate={c} onEdit={() => setEditingCandidate(c)} onDelete={() => handleDelete(c)} isLoading={isLoading} readOnly={Boolean(election.locked)} />
                   ))}
                   <Pagination total={total} page={listPage} pageSize={PAGE_SIZE} onPage={(p) => setFilters((s) => ({ ...(s || {}), page: p }))} disabled={isLoading} />
                 </>

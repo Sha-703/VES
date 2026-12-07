@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { FormField, FormContainer, Alert } from '../components/FormComponents';
 
 export default function VoterLogin() {
-  const [form, setForm] = useState({ identifier: '', institution_id: '', email: '' });
+  const [form, setForm] = useState({ identifier: '', institution_id: '', email: '', access_code: '' });
   const [error, setError] = useState(() => (consumeSessionExpired('voter') ? 'Votre session a expiré. Veuillez vous reconnecter pour voter.' : ''));
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -19,7 +19,10 @@ export default function VoterLogin() {
     setLoading(true);
     setError('');
     try {
-      const res = await voterLogin(form.identifier, form.institution_id, null, form.email);
+      const res = await voterLogin(form.identifier, form.institution_id, null, form.email, form.access_code.trim() || null);
+      // gardé le temps de l'étape suivante (vérification Google) puis effacé
+      if (form.access_code.trim()) sessionStorage.setItem('voter_access_code', form.access_code.trim());
+      else sessionStorage.removeItem('voter_access_code');
       localStorage.setItem('voter_id', res.data.voter_id);
       localStorage.setItem('voter_token', res.data.token); // Token d'API de l'électeur (obligatoire pour voter)
       localStorage.setItem('voter_identifier', form.identifier); // Stocke le matricule réel
@@ -73,6 +76,15 @@ export default function VoterLogin() {
         value={form.email}
         onChange={handleChange}
         required
+      />
+      <FormField
+        label="Code d'accès (si votre établissement vous en a remis un)"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        name="access_code"
+        value={form.access_code}
+        onChange={handleChange}
       />
     </FormContainer>
   );

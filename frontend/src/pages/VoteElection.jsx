@@ -78,7 +78,7 @@ export default function VoteElection() {
       await castVote(null, candidateToSend, voterId, parseInt(electionId, 10));
       setSuccess('Votre vote a été enregistré avec succès!');
       // la liste des scrutins affiche le message de confirmation
-      navigate('/voter/ballots', { state: { voted: true } });
+      navigate(`/voter/receipt/${election.id}`, { state: { justVoted: true } });
     } catch (err) {
       // on referme la fenêtre pour que le message d'erreur soit visible
       setConfirmOpen(false);

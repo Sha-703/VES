@@ -9,6 +9,7 @@ class VoterLoginSerializer(serializers.Serializer):
     name = serializers.CharField(required=False, allow_blank=True)
     google_token = serializers.CharField(required=False, allow_blank=True)
     email = serializers.EmailField(required=False, allow_blank=True)
+    access_code = serializers.CharField(required=False, allow_blank=True)
 
 
 class VoteSerializer(serializers.ModelSerializer):
