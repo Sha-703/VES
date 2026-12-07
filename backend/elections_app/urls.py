@@ -1,5 +1,6 @@
 from rest_framework import routers
 from django.urls import path, include
+from elections_app.public import public_election, public_register, public_login
 from elections_app.views import (
     InstitutionViewSet, ElectionViewSet, CandidateViewSet, 
     VoterViewSet, VoteViewSet,
@@ -23,4 +24,7 @@ urlpatterns = [
     path('auth/voter/login/', voter_login, name='voter_login'),
     path('auth/voter/verify_email/', verify_voter_email, name='verify_voter_email'),
     path('receipts/verify/', verify_receipt, name='verify_receipt'),
+    path('e/<slug:slug>/', public_election, name='public_election'),
+    path('e/<slug:slug>/register/', public_register, name='public_register'),
+    path('e/<slug:slug>/login/', public_login, name='public_login'),
 ]

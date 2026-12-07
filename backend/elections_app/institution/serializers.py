@@ -103,8 +103,8 @@ class ElectionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Election
-        fields = ('id', 'title', 'description', 'scrutin_type', 'majority_threshold', 'advance_threshold', 'start', 'end', 'current_round', 'finalized_winner', 'candidates', 'voted_voters_count', 'is_open', 'locked', 'created_at')
-        read_only_fields = ('created_at',)
+        fields = ('id', 'title', 'description', 'scrutin_type', 'majority_threshold', 'advance_threshold', 'start', 'end', 'current_round', 'finalized_winner', 'candidates', 'voted_voters_count', 'is_open', 'locked', 'created_at', 'slug', 'registration_mode')
+        read_only_fields = ('created_at', 'slug', 'registration_mode')
 
     def validate(self, data):
         """Vérifie que la date de début est antérieure à la date de fin si les deux sont fournies."""

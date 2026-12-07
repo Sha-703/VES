@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail } from '../services/api';
 import { Card, Alert, Modal } from '../components/FormComponents';
 import ElectionReminders from '../components/ElectionReminders';
+import RegistrationSettings from '../components/RegistrationSettings';
 import ElectionAuditLog from '../components/ElectionAuditLog';
 
 const styles = {
@@ -397,6 +398,7 @@ export default function ManageElection() {
         </Alert>
       )}
 
+      <RegistrationSettings election={election} />
       <ElectionReminders election={election} />
       <ElectionAuditLog electionId={electionId} />
 

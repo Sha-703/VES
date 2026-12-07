@@ -3,7 +3,6 @@ import csv
 import io
 from datetime import timedelta
 
-from django.db.models import Q
 from django.http import HttpResponse
 from django.utils import timezone
 from rest_framework import status
@@ -14,6 +13,7 @@ from elections_app.models import AuditLog, Vote
 from elections_app.reports import (
     ACTION_LABELS, build_proces_verbal, election_audit_queryset, integrity_digest,
 )
+from elections_app.registration import roll_voters
 from elections_app.tally import tally
 from elections_app.utils import election_window_is_open, send_reminders_async
 
@@ -26,7 +26,7 @@ class ElectionReportsMixin:
 
     def _figures(self, election):
         by_candidate, nul, total = tally(election)
-        eligible = election.institution.voters.filter(eligible=True).count()
+        eligible = roll_voters(election).count()
         voted = Vote.objects.filter(election=election).count()
         digest = integrity_digest(election, by_candidate, nul, total, voted, eligible)
         return by_candidate, nul, total, voted, eligible, digest
@@ -86,9 +86,7 @@ class ElectionReportsMixin:
     # ------------------------------------------------------------------ rappels aux non-votants
     def _pending_voters(self, election):
         voted_ids = Vote.objects.filter(election=election).values('voter_id')
-        return (election.institution.voters.filter(eligible=True)
-                .filter(Q(election__isnull=True) | Q(election=election))
-                .exclude(id__in=voted_ids))
+        return roll_voters(election).exclude(id__in=voted_ids)
 
     @action(detail=True, methods=['get'])
     def reminder_status(self, request, pk=None):

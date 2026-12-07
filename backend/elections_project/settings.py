@@ -151,6 +151,7 @@ REST_FRAMEWORK = {
     # Anti force-brute sur la connexion institution (par IP)
     'DEFAULT_THROTTLE_RATES': {
         'login': os.environ.get('LOGIN_THROTTLE_RATE', '20/min'),
+        'register': os.environ.get('REGISTER_THROTTLE_RATE', '120/min'),
     },
     # Nombre de proxies devant l'application (Render = 1) pour lire la vraie IP du client
     'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '1')),

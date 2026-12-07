@@ -45,6 +45,13 @@ def code_matches(voter, code):
     return hmac.compare_digest(voter.access_code_hash, hash_code(voter.id, code))
 
 
+def hash_matches(stored_hash, voter_id, code):
+    """Compare un code saisi à une empreinte stockée (sur Voter ou sur l'inscription à une élection)."""
+    if not stored_hash or not normalize_code(code):
+        return False
+    return hmac.compare_digest(stored_hash, hash_code(voter_id, code))
+
+
 def lock_remaining_minutes(voter):
     """Minutes restantes avant la fin du verrouillage (0 si non verrouillé)."""
     if voter.locked_until and voter.locked_until > timezone.now():

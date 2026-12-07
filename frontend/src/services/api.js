@@ -99,7 +99,8 @@ api.interceptors.response.use(
 
     if (error.response && error.response.status === 401) {
       const requestUrl = config?.url || '';
-      const isAuthFlow = requestUrl.includes('/auth/institution/login/') || requestUrl.includes('/auth/voter/login/') || requestUrl.includes('/auth/institution/register/') || requestUrl.includes('/auth/voter/verify_email/');
+      // connexions et inscriptions (institution, électeur, lien public d'un vote) : un 401 y signifie « identifiants incorrects », pas « session expirée »
+      const isAuthFlow = requestUrl.includes('/login/') || requestUrl.includes('/register/') || requestUrl.includes('/verify_email/');
 
       if (isVoterUrl(requestUrl)) {
         // Session électeur expirée ou invalide : on nettoie et on renvoie vers la connexion électeur
@@ -371,6 +372,20 @@ export const errorDetail = async (err, fallback = 'Une erreur est survenue.') =>
   }
   return fallback;
 };
+
+// ---------------------------------------------------------------------------
+// Lien public d'un vote : informations, inscription, connexion
+// ---------------------------------------------------------------------------
+export const getPublicElection = (slug) => api.get(`/e/${slug}/`);
+export const publicRegister = (slug, fields) => api.post(`/e/${slug}/register/`, { fields });
+export const publicLogin = (slug, fields, access_code = null) => api.post(`/e/${slug}/login/`, { fields, access_code });
+
+// Réglages d'inscription et validation des inscrits (organisateur)
+export const getRegistrationConfig = (id) => api.get(`/elections/${id}/registration/`);
+export const saveRegistrationConfig = (id, data) => api.post(`/elections/${id}/registration/`, data);
+export const getRegistrations = (id, params = {}) => api.get(`/elections/${id}/registrations/`, { params });
+export const decideRegistrations = (id, ids, decision) => api.post(`/elections/${id}/registrations_decide/`, { ids, decision });
+export const downloadRegistrationsCsv = (id) => api.get(`/elections/${id}/registrations_export/`, { responseType: 'blob' });
 
 export default api;
 export { API_BASE };

@@ -88,6 +88,10 @@ def voter_login(request):
             return Response({'detail': "Matricule ou code d'accès incorrect."}, status=status.HTTP_401_UNAUTHORIZED)
         return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
 
+    # Un inscrit par lien avec un code propre à son vote doit passer par le lien de ce vote (sinon le code serait contourné)
+    if voter.election_eligibilities.exclude(access_code_hash='').exists():
+        return Response({'detail': "Pour voter, utilisez le lien de connexion qui vous a été communiqué pour ce vote."}, status=status.HTTP_403_FORBIDDEN)
+
     # Code d'accès individuel (si l'établissement l'exige) : verrouillage après plusieurs échecs
     if code_mode:
         wait = lock_remaining_minutes(voter)
@@ -159,7 +163,7 @@ class VoteViewSet(viewsets.ViewSet):
         # Droit de vote : même institution, électeur éligible, et liste blanche si l'élection en a une
         if voter.institution_id != election.institution_id or not voter.eligible:
             return Response({'detail': 'Voter not allowed to vote in this election.'}, status=status.HTTP_403_FORBIDDEN)
-        if election.restrict_voters and not ElectionVoterEligibility.objects.filter(election=election, voter=voter).exists():
+        if (election.restrict_voters or election.registration_mode == 'open') and not ElectionVoterEligibility.objects.filter(election=election, voter=voter, status='approved').exists():
             return Response({'detail': 'Voter not allowed to vote in this election.'}, status=status.HTTP_403_FORBIDDEN)
 
         # Choix : candidat de CETTE élection, ou vote nul/blanc (candidate_id vide)

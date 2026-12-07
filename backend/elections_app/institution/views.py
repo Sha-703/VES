@@ -14,9 +14,11 @@ from elections_app.models import Election, Candidate, Vote, Voter, Institution, 
 from elections_app.models import VoterImportFile
 from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
 from elections_app.tally import tally
+from elections_app.registration import roll_voters
 from elections_app.lock import ElectionLocked, election_is_locked, same_moment
 from elections_app.institution.voter_codes import VoterCodesMixin
 from elections_app.institution.election_reports import ElectionReportsMixin
+from elections_app.institution.election_registration import ElectionRegistrationMixin
 from elections_app.institution.serializers import (
     ElectionSerializer, CandidateSerializer, VoterSerializer,
     InstitutionSerializer, InstitutionRegisterSerializer,
@@ -455,7 +457,7 @@ class InstitutionViewSet(viewsets.ModelViewSet):
         return Response({'total_voters': total_voters, 'eligible_voters': eligible_voters, 'last_import': last_import_detail}, status=status.HTTP_200_OK)
 
 
-class ElectionViewSet(ElectionReportsMixin, viewsets.ModelViewSet):
+class ElectionViewSet(ElectionRegistrationMixin, ElectionReportsMixin, viewsets.ModelViewSet):
     """ViewSet for Elections (institution can CRUD, voter can list)."""
     queryset = Election.objects.all()
     serializer_class = ElectionSerializer
@@ -820,7 +822,7 @@ class ElectionViewSet(ElectionReportsMixin, viewsets.ModelViewSet):
         counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count)})
 
         # Participation : électeurs éligibles de l'institution et électeurs ayant déjà émargé
-        eligible_voters = election.institution.voters.filter(eligible=True).count()
+        eligible_voters = roll_voters(election).count()
         voted_voters = Vote.objects.filter(election=election).count()
         winner = election.finalized_winner
 

@@ -1,3 +1,4 @@
+import secrets
 import uuid
 
 from django.db import models
@@ -23,6 +24,18 @@ class Institution(models.Model):
 
     def __str__(self):
         return self.name
+
+
+def new_slug():
+    return secrets.token_urlsafe(8).replace('_', 'x').replace('-', 'y')[:11]
+
+
+def default_registration_fields():
+    # Par défaut : matricule (clé unique, sert à la connexion) + nom
+    return [
+        {'key': 'identifier', 'label': 'Matricule', 'type': 'text', 'required': True, 'login': True},
+        {'key': 'name', 'label': 'Nom complet', 'type': 'text', 'required': True, 'login': False},
+    ]
 
 
 class Election(models.Model):
@@ -51,6 +64,28 @@ class Election(models.Model):
     closed = models.BooleanField(default=False)
     # Restreindre le vote à une liste blanche de votants (si True, seuls les votants dans ElectionVoterEligibility peuvent voter)
     restrict_voters = models.BooleanField(default=False)
+
+    # ---- Lien public et inscription des électeurs --------------------------------------------
+    # Identifiant public de l'élection, utilisé dans le lien à partager : /#/e/<slug>
+    slug = models.CharField(max_length=24, unique=True, null=True, blank=True)
+    # closed : liste importée seulement ; hybrid : le lien complète la liste importée ;
+    # open : tout le monde peut s'inscrire (avec validation automatique ou manuelle)
+    registration_mode = models.CharField(
+        max_length=10, default='closed',
+        choices=[('closed', 'Liste fermée'), ('hybrid', 'Liste + lien'), ('open', 'Inscription libre')],
+    )
+    # Formulaire d'inscription conçu par l'organisateur (voir registration.py pour le format)
+    registration_fields = models.JSONField(default=default_registration_fields, blank=True)
+    registration_start = models.DateTimeField(null=True, blank=True)
+    registration_end = models.DateTimeField(null=True, blank=True)
+    registration_max = models.PositiveIntegerField(null=True, blank=True)
+    registration_auto_approve = models.BooleanField(default=True)
+    registration_info = models.TextField(blank=True)
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = new_slug()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.title} ({self.institution.name})"
@@ -94,6 +129,9 @@ class Voter(models.Model):
     user = models.OneToOneField(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='voter_profile')
     # Email déclaré par l'électeur (confirmation de vote, rappels). Non vérifié sauf `email_verified`.
     email = models.EmailField(blank=True, default='')
+    phone = models.CharField(max_length=32, blank=True, default='')
+    # Champs personnalisés définis par l'organisateur (clé -> valeur)
+    extra = models.JSONField(default=dict, blank=True)
     # Code d'accès individuel : on ne stocke que son empreinte (HMAC), jamais le code en clair.
     access_code_hash = models.CharField(max_length=64, blank=True, default='')
     failed_logins = models.PositiveSmallIntegerField(default=0)
@@ -176,6 +214,12 @@ class ElectionVoterEligibility(models.Model):
     election = models.ForeignKey(Election, on_delete=models.CASCADE, related_name='eligible_voters')
     voter = models.ForeignKey(Voter, on_delete=models.CASCADE, related_name='election_eligibilities')
     added_at = models.DateTimeField(auto_now_add=True)
+    # Inscription par lien : approved (peut voter), pending (à valider), rejected
+    status = models.CharField(max_length=10, default='approved', choices=[('approved', 'Accepté'), ('pending', 'En attente'), ('rejected', 'Refusé')])
+    source = models.CharField(max_length=10, default='manual')  # manual | link
+    registered_at = models.DateTimeField(null=True, blank=True)
+    # Code d'accès propre à cette élection (inscription libre) : empreinte seulement
+    access_code_hash = models.CharField(max_length=64, blank=True, default='')
 
     class Meta:
         unique_together = ('election', 'voter')  # Une entrée par (élection, votant)
