@@ -73,3 +73,19 @@ class IsInstitutionOwnerOrReadOnly(BasePermission):
 class LoginRateThrottle(AnonRateThrottle):
     """Limite les tentatives de connexion institution (mot de passe) par adresse IP."""
     scope = 'login'
+
+
+def get_field_account(request, kind):
+    """Compte de terrain actif (poste ou bureau) lié au token de la requête, ou None."""
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated:
+        return None
+    account = getattr(user, 'field_account', None)
+    return account if account and account.active and account.kind == kind else None
+
+
+class IsStation(BasePermission):
+    """Autorise uniquement un poste de vote assisté actif."""
+
+    def has_permission(self, request, view):
+        return get_field_account(request, 'station') is not None

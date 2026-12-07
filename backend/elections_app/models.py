@@ -105,7 +105,18 @@ class Candidate(models.Model):
     # Photo du candidat (optionnelle)
     photo = models.ImageField(upload_to='candidates/', null=True, blank=True)
     position = models.CharField(max_length=100, blank=True)  # ex : "Président de classe"
+    # Numéro du candidat (affiché sur l'écran de vote, les affiches et les résultats : le même numéro que sur le bulletin papier)
+    number = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['election', 'number'], condition=models.Q(number__isnull=False), name='unique_candidate_number_per_election')]
+
+    def save(self, *args, **kwargs):
+        if self.number is None and self.election_id:
+            last = Candidate.objects.filter(election_id=self.election_id).aggregate(m=models.Max('number'))['m'] or 0
+            self.number = last + 1
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.name} ({self.election.title})"
@@ -177,6 +188,9 @@ class Vote(models.Model):
     election = models.ForeignKey(Election, null=True, blank=True, on_delete=models.SET_NULL, related_name='votes')
     voter = models.ForeignKey(Voter, on_delete=models.CASCADE, related_name='votes')
     timestamp = models.DateTimeField(default=timezone.now)
+    # Canal du vote : online (téléphone/ordinateur de l'électeur) | station (poste de vote assisté) | offline (poste hors ligne synchronisé)
+    channel = models.CharField(max_length=10, default='online')
+    station = models.ForeignKey('FieldAccount', null=True, blank=True, on_delete=models.SET_NULL, related_name='votes')
 
     class Meta:
         unique_together = ('election', 'voter')  # garantir un seul vote par électeur et par élection
@@ -203,6 +217,37 @@ class Ballot(models.Model):
     def __str__(self):
         cand = self.candidate.name if self.candidate else 'Vote nul'
         return f"Bulletin ({cand}) - élection {self.election_id}"
+
+
+class FieldAccount(models.Model):
+    """Accès « terrain » d'une élection : poste de vote assisté (station) ou opérateur de bureau papier (bureau).
+
+    On n'enregistre que l'empreinte de la clé (affichée une seule fois à la création).
+    """
+    election = models.ForeignKey(Election, on_delete=models.CASCADE, related_name='field_accounts')
+    kind = models.CharField(max_length=10, choices=[('station', 'Poste de vote'), ('bureau', 'Opérateur de bureau')], default='station')
+    name = models.CharField(max_length=100)
+    key_hash = models.CharField(max_length=64, unique=True)
+    user = models.OneToOneField(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='field_account')
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f"{self.get_kind_display()} « {self.name} » ({self.election_id})"
+
+
+class StationCheckin(models.Model):
+    """Pointage d'un électeur par l'agent d'un poste : il est présent et va voter sur l'appareil."""
+    election = models.ForeignKey(Election, on_delete=models.CASCADE, related_name='checkins')
+    station = models.ForeignKey(FieldAccount, on_delete=models.CASCADE, related_name='checkins')
+    voter = models.ForeignKey(Voter, on_delete=models.CASCADE, related_name='checkins')
+    status = models.CharField(max_length=10, default='waiting', choices=[('waiting', 'En attente'), ('voted', 'A voté'), ('cancelled', 'Annulé')])
+    assisted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f"Pointage {self.voter_id} @ {self.station_id} ({self.status})"
 
 
 class ElectionVoterEligibility(models.Model):

@@ -4,6 +4,7 @@ import { getElection, getVoters, deleteElection, updateElection, updateVoter, op
 import { Card, Alert, Modal } from '../components/FormComponents';
 import ElectionReminders from '../components/ElectionReminders';
 import RegistrationSettings from '../components/RegistrationSettings';
+import StationsPanel from '../components/StationsPanel';
 import ElectionAuditLog from '../components/ElectionAuditLog';
 
 const styles = {
@@ -399,6 +400,7 @@ export default function ManageElection() {
       )}
 
       <RegistrationSettings election={election} />
+      <StationsPanel election={election} />
       <ElectionReminders election={election} />
       <ElectionAuditLog electionId={electionId} />
 

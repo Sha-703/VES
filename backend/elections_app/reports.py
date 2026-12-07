@@ -26,6 +26,11 @@ ACTION_LABELS = {
     'advance_to_round2': 'Passage au second tour',
     'reminders_sent': 'Rappel envoyé aux non-votants',
     'proces_verbal_generated': 'Procès-verbal généré',
+    'station_created': 'Poste de vote créé',
+    'station_updated': 'Poste de vote modifié',
+    'station_checkin': 'Électeur pointé à un poste',
+    'registration_config_updated': "Réglages d'inscription modifiés",
+    'registrations_decided': 'Inscriptions validées / refusées',
     'access_codes_generated': "Codes d'accès générés",
     'access_code_policy_changed': "Règle du code d'accès modifiée",
     'voters_imported': "Électeurs importés",
@@ -105,9 +110,9 @@ def build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_
 
     story.append(Paragraph('Résultats par candidat', h2))
     rows = [['Candidat', 'Voix', '% des bulletins']]
-    for cand in election.candidates.all():
+    for cand in election.candidates.order_by('number', 'id'):
         n = by_candidate.get(cand.id, 0)
-        rows.append([Paragraph(cand.name, body), str(n), f'{n / total * 100:.2f} %' if total else '0.00 %'])
+        rows.append([Paragraph((f'N° {cand.number} — ' if cand.number else '') + cand.name, body), str(n), f'{n / total * 100:.2f} %' if total else '0.00 %'])
     rows.append(['Votes nuls / blancs', str(nul), f'{nul / total * 100:.2f} %' if total else '0.00 %'])
     story.append(table(rows, [9 * cm, 3.5 * cm, 4.5 * cm]))
     if election.finalized_winner and not is_open:
@@ -145,6 +150,44 @@ def build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_
         canvas.setFillColor(colors.HexColor('#666666'))
         canvas.drawString(2 * cm, 1 * cm, f'VES — {election.title} — empreinte {digest[:16]}…')
         canvas.drawRightString(A4[0] - 2 * cm, 1 * cm, f'Page {doc_.page}')
+        canvas.restoreState()
+
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    return buffer.getvalue()
+
+
+def build_emargement(election, title, rows, columns, signature_label='Signature'):
+    """Feuille d'émargement : numéro, identité et colonne de signature. `rows` = liste de listes (sans numéro)."""
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=1.6 * cm, rightMargin=1.6 * cm, topMargin=1.6 * cm, bottomMargin=1.6 * cm,
+                            title=title, author='VES')
+    styles = getSampleStyleSheet()
+    h1 = ParagraphStyle('h1', parent=styles['Title'], fontSize=15, spaceAfter=2)
+    body = ParagraphStyle('b', parent=styles['BodyText'], fontSize=9, leading=12)
+    story = [Paragraph(title, h1),
+             Paragraph(f'{election.institution.name} — {election.title}', ParagraphStyle('c', parent=body, alignment=TA_CENTER)),
+             Paragraph(f'Édité le {_fmt(timezone.now())} — {len(rows)} ligne(s)', ParagraphStyle('c2', parent=body, alignment=TA_CENTER, textColor=colors.HexColor('#555555'))),
+             Spacer(1, 10)]
+    data = [['N°'] + columns + [signature_label]]
+    for i, row in enumerate(rows, 1):
+        data.append([str(i)] + [Paragraph(str(c), body) if isinstance(c, str) and len(c) > 22 else c for c in row] + [''])
+    widths = [1.1 * cm] + [(18 - 1.1 - 5.2) * cm / len(columns)] * len(columns) + [5.2 * cm]
+    table = Table(data, colWidths=widths, repeatRows=1, rowHeights=[0.7 * cm] + [0.95 * cm] * (len(data) - 1))
+    table.setStyle(TableStyle([
+        ('FONTSIZE', (0, 0), (-1, -1), 9), ('GRID', (0, 0), (-1, -1), 0.4, colors.HexColor('#888888')),
+        ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e8eefb')), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+    ]))
+    story.append(table)
+    story.append(Spacer(1, 18))
+    story.append(Paragraph('Le président du bureau : ______________________   Date et heure de clôture : ______________________', body))
+
+    def footer(canvas, doc_):
+        canvas.saveState()
+        canvas.setFont('Helvetica', 7)
+        canvas.setFillColor(colors.HexColor('#666666'))
+        canvas.drawString(1.6 * cm, 0.9 * cm, f'VES — {title}')
+        canvas.drawRightString(A4[0] - 1.6 * cm, 0.9 * cm, f'Page {doc_.page}')
         canvas.restoreState()
 
     doc.build(story, onFirstPage=footer, onLaterPages=footer)

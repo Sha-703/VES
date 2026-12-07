@@ -19,6 +19,7 @@ from elections_app.lock import ElectionLocked, election_is_locked, same_moment
 from elections_app.institution.voter_codes import VoterCodesMixin
 from elections_app.institution.election_reports import ElectionReportsMixin
 from elections_app.institution.election_registration import ElectionRegistrationMixin
+from elections_app.institution.election_field import ElectionFieldMixin
 from elections_app.institution.serializers import (
     ElectionSerializer, CandidateSerializer, VoterSerializer,
     InstitutionSerializer, InstitutionRegisterSerializer,
@@ -457,7 +458,7 @@ class InstitutionViewSet(viewsets.ModelViewSet):
         return Response({'total_voters': total_voters, 'eligible_voters': eligible_voters, 'last_import': last_import_detail}, status=status.HTTP_200_OK)
 
 
-class ElectionViewSet(ElectionRegistrationMixin, ElectionReportsMixin, viewsets.ModelViewSet):
+class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionReportsMixin, viewsets.ModelViewSet):
     """ViewSet for Elections (institution can CRUD, voter can list)."""
     queryset = Election.objects.all()
     serializer_class = ElectionSerializer
@@ -817,7 +818,7 @@ class ElectionViewSet(ElectionRegistrationMixin, ElectionReportsMixin, viewsets.
         counts = []
         for candidate in election.candidates.all():
             vcount = by_candidate.get(candidate.id, 0)
-            counts.append({'candidate_id': candidate.id, 'candidate_name': candidate.name, 'votes': vcount, 'percent': pct(vcount)})
+            counts.append({'candidate_id': candidate.id, 'number': candidate.number, 'candidate_name': candidate.name, 'votes': vcount, 'percent': pct(vcount)})
         # placeholder 'Vote nul'
         counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count)})
 

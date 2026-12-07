@@ -19,6 +19,8 @@ const api = axios.create({
 // Jetons : /votes/ utilise le token de l'électeur, tout le reste celui de l'institution.
 // ---------------------------------------------------------------------------
 const isVoterUrl = (url = '') => url.includes('/votes/');
+const isStationUrl = (url = '') => url.includes('/station/');
+const tokenKeyFor = (url = '') => (isStationUrl(url) ? 'station_token' : isVoterUrl(url) ? 'voter_token' : 'token');
 
 // ---------------------------------------------------------------------------
 // Serveur lent (hébergement gratuit Render qui « s'endort ») : après 4 s sans réponse on prévient
@@ -42,7 +44,7 @@ const finishTimer = (config) => {
 };
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem(isVoterUrl(config.url) ? 'voter_token' : 'token');
+  const token = localStorage.getItem(tokenKeyFor(config.url));
   // Attache le token uniquement s'il est non vide (évite d'envoyer 'null'/'undefined')
   if (token && token !== 'null' && token !== 'undefined') {
     config.headers.Authorization = `Token ${token}`;
@@ -101,6 +103,13 @@ api.interceptors.response.use(
       const requestUrl = config?.url || '';
       // connexions et inscriptions (institution, électeur, lien public d'un vote) : un 401 y signifie « identifiants incorrects », pas « session expirée »
       const isAuthFlow = requestUrl.includes('/login/') || requestUrl.includes('/register/') || requestUrl.includes('/verify_email/');
+
+      if (isStationUrl(requestUrl)) {
+        // Session du poste expirée : on revient à l'écran de saisie de la clé
+        localStorage.removeItem('station_token');
+        if (typeof window !== 'undefined') window.location.hash = '#/station';
+        return Promise.reject(error);
+      }
 
       if (isVoterUrl(requestUrl)) {
         // Session électeur expirée ou invalide : on nettoie et on renvoie vers la connexion électeur
@@ -374,6 +383,20 @@ export const errorDetail = async (err, fallback = 'Une erreur est survenue.') =>
 };
 
 // ---------------------------------------------------------------------------
+// Poste de vote assisté
+export const stationLogin = (key) => api.post('/station/login/', { key });
+export const stationMe = () => api.get('/station/me/');
+export const stationSearch = (q) => api.get('/station/voters/', { params: { q } });
+export const stationCheckin = (voter_id, assisted = false) => api.post('/station/checkin/', { voter_id, assisted });
+export const stationCancel = (checkin_id) => api.post('/station/cancel/', { checkin_id });
+export const stationCast = (checkin_id, candidate_id) => api.post('/station/cast/', { checkin_id, candidate_id });
+
+// Gestion des postes (organisateur)
+export const getStations = (id) => api.get(`/elections/${id}/stations/`);
+export const createStation = (id, name) => api.post(`/elections/${id}/stations/`, { name });
+export const updateStation = (id, data) => api.post(`/elections/${id}/stations_update/`, data);
+export const downloadEmargement = (id, params) => api.get(`/elections/${id}/emargement_pdf/`, { params, responseType: 'blob' });
+
 // Lien public d'un vote : informations, inscription, connexion
 // ---------------------------------------------------------------------------
 export const getPublicElection = (slug) => api.get(`/e/${slug}/`);

@@ -89,3 +89,14 @@ def parse_receipt_reference(ref):
         return int(election_id), int(voter_id), tag.upper()
     except (ValueError, AttributeError):
         return None
+
+
+# ----------------------------------------------------------------------------- clés de poste / de bureau
+def generate_field_key():
+    """Clé d'accès d'un poste de vote ou d'un opérateur de bureau, du type 'K7QM-3XPD-9F'."""
+    raw = ''.join(secrets.choice(ALPHABET) for _ in range(10))
+    return f'{raw[:4]}-{raw[4:8]}-{raw[8:]}'
+
+
+def hash_field_key(key):
+    return _hmac(f'fieldkey:{normalize_code(key)}')

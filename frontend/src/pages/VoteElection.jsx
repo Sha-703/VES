@@ -56,7 +56,7 @@ export default function VoteElection() {
   // Libellé du choix affiché dans la fenêtre de confirmation
   const selectedLabel = selectedCandidate === 'NULL'
     ? 'Vote nul'
-    : (election?.candidates?.find((c) => c.id === selectedCandidate)?.name || '');
+    : (() => { const c = election?.candidates?.find((x) => x.id === selectedCandidate); return c ? `${c.number ? `N° ${c.number} — ` : ''}${c.name}` : ''; })();
 
   const closeConfirm = useCallback(() => { if (!loading) setConfirmOpen(false); }, [loading]);
 
@@ -143,7 +143,7 @@ export default function VoteElection() {
                   />
                 )}
                 <span className="vote-option__body">
-                  <span className="vote-option__name">{candidate.name}</span>
+                  <span className="vote-option__name">{candidate.number ? `N° ${candidate.number} — ` : ''}{candidate.name}</span>
                   {candidate.position && <span className="vote-option__meta">{candidate.position}</span>}
                   {candidate.bio && <span className="vote-option__meta">{candidate.bio}</span>}
                 </span>

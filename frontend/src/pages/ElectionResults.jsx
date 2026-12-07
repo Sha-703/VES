@@ -152,7 +152,7 @@ export default function ElectionResults() {
   };
 
   const data = {
-    labels: results.map(r => r.candidate_name),
+    labels: results.map(r => (r.number ? `N° ${r.number} — ${r.candidate_name}` : r.candidate_name)),
     datasets: [
       {
         label: 'Votes',
@@ -436,7 +436,7 @@ export default function ElectionResults() {
                     return (
                       <div key={`${r.candidate_id || 'null'}-${r.candidate_name}`} style={{ padding: 14, borderRadius: 10, background: isNull ? '#fff7f7' : 'white', border: isNull ? '1px solid #ffd6d6' : '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                         <div>
-                          <div style={{ fontWeight: 700 }}>{r.candidate_name}</div>
+                          <div style={{ fontWeight: 700 }}>{r.number ? `N° ${r.number} — ` : ''}{r.candidate_name}</div>
                           <div style={{ fontSize: 12, color: '#6b7280' }}>
                             {r.votes} votes • {percent.toFixed(1)}%
                             {r.votes === leaderVotes ? (

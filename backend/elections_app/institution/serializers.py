@@ -45,8 +45,18 @@ class CandidateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Candidate
         # Exposer le champ photo pour permettre l'upload via l'API
-        fields = ('id', 'name', 'bio', 'position', 'photo', 'vote_count', 'election', 'created_at')
+        fields = ('id', 'number', 'name', 'bio', 'position', 'photo', 'vote_count', 'election', 'created_at')
         read_only_fields = ('created_at',)
+
+    def validate_number(self, value):
+        election_id = self.initial_data.get('election') or (self.instance.election_id if self.instance else None)
+        if value is not None and election_id:
+            clash = Candidate.objects.filter(election_id=election_id, number=value)
+            if self.instance:
+                clash = clash.exclude(pk=self.instance.pk)
+            if clash.exists():
+                raise serializers.ValidationError(f"Le numéro {value} est déjà attribué à un autre candidat de cette élection.")
+        return value
 
     def get_photo_url(self, obj):
         """Retourne l'URL absolue de la photo une fois retournée."""

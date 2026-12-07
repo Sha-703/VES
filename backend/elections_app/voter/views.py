@@ -3,22 +3,20 @@ import secrets
 import uuid
 
 from django.contrib.auth.models import User
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from elections_app.auth import IsVoter, get_voter, issue_token
+from elections_app.voting import record_vote, voter_can_vote
 from elections_app.codes import (
     code_matches, lock_remaining_minutes, parse_receipt_reference, receipt_reference,
-    register_failed_login, reset_failed_logins, _hmac,
+    register_failed_login, reset_failed_logins,
 )
-from elections_app.models import (
-    AuditLog, Ballot, Candidate, Election, ElectionVoterEligibility, Institution, Vote, Voter,
-)
+from elections_app.models import Candidate, Election, Institution, Vote, Voter
 from elections_app.utils import (
     auto_close_election, election_window_is_open, send_verification_email_async, send_vote_confirmation_async,
 )
@@ -160,10 +158,8 @@ class VoteViewSet(viewsets.ViewSet):
         if not election_window_is_open(election):
             return Response({'detail': 'Voting window closed or not started.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Droit de vote : même institution, électeur éligible, et liste blanche si l'élection en a une
-        if voter.institution_id != election.institution_id or not voter.eligible:
-            return Response({'detail': 'Voter not allowed to vote in this election.'}, status=status.HTTP_403_FORBIDDEN)
-        if (election.restrict_voters or election.registration_mode == 'open') and not ElectionVoterEligibility.objects.filter(election=election, voter=voter, status='approved').exists():
+        # Droit de vote : même institution, électeur éligible, inscription acceptée si la liste est restreinte
+        if not voter_can_vote(election, voter):
             return Response({'detail': 'Voter not allowed to vote in this election.'}, status=status.HTTP_403_FORBIDDEN)
 
         # Choix : candidat de CETTE élection, ou vote nul/blanc (candidate_id vide)
@@ -176,20 +172,8 @@ class VoteViewSet(viewsets.ViewSet):
             except (TypeError, ValueError):
                 return Response({'detail': 'Invalid candidate_id.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        now = timezone.now()
         try:
-            with transaction.atomic():
-                # 1) émargement : la contrainte d'unicité (election, voter) empêche tout double vote,
-                #    même si deux requêtes arrivent en même temps.
-                Vote.objects.create(election=election, voter=voter, timestamp=now)
-                # 2) bulletin anonyme, sans lien avec l'électeur
-                Ballot.objects.create(
-                    election=election,
-                    candidate=candidate,
-                    cast_hour=now.replace(minute=0, second=0, microsecond=0),
-                )
-                # Journal d'audit : qui a voté (sans le choix), dans quelle élection
-                AuditLog.objects.create(action='vote_cast', actor=voter.identifier, detail={'election_id': election.id})
+            now = record_vote(election, voter, candidate)
         except IntegrityError:
             return Response({'detail': 'Voter already voted in this election.'}, status=status.HTTP_409_CONFLICT)
         except Exception:
