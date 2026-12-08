@@ -85,6 +85,11 @@ class Election(models.Model):
     registration_auto_approve = models.BooleanField(default=True)
     registration_info = models.TextField(blank=True)
 
+    # ---- Postes hors ligne : les bulletins sont chiffrés sur l'appareil avec la clé publique ; la clé privée (elle-même
+    # chiffrée avec la SECRET_KEY du serveur) ne sert qu'à la synchronisation.
+    station_public_key = models.TextField(blank=True)
+    station_private_key = models.TextField(blank=True)
+
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = new_slug()
@@ -216,6 +221,8 @@ class Ballot(models.Model):
     # NULL = vote nul / blanc
     candidate = models.ForeignKey(Candidate, null=True, blank=True, on_delete=models.SET_NULL, related_name='ballots')
     cast_hour = models.DateTimeField()
+    # Identifiant aléatoire généré par l'appareil hors ligne (idempotence de la synchronisation ; sans lien avec l'électeur)
+    client_uid = models.UUIDField(null=True, blank=True, unique=True)
 
     def __str__(self):
         cand = self.candidate.name if self.candidate else 'Vote nul'
@@ -238,6 +245,8 @@ class FieldAccount(models.Model):
     # Opérateur de bureau papier : bureau concerné et numéro de saisie (1 ou 2)
     bureau = models.ForeignKey('PaperBureau', null=True, blank=True, on_delete=models.CASCADE, related_name='operators')
     slot = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Bulletins hors ligne déjà acceptés : ne peut jamais dépasser le nombre de votes hors ligne pointés (anti-bourrage)
+    offline_ballots_accepted = models.PositiveIntegerField(default=0)
 
     def __str__(self):
         return f"{self.get_kind_display()} « {self.name} » ({self.election_id})"
@@ -306,6 +315,7 @@ class StationCheckin(models.Model):
     status = models.CharField(max_length=10, default='waiting', choices=[('waiting', 'En attente'), ('voted', 'A voté'), ('cancelled', 'Annulé')])
     assisted = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    uid = models.UUIDField(null=True, blank=True, unique=True)  # généré par l'appareil hors ligne (idempotence)
 
     def __str__(self):
         return f"Pointage {self.voter_id} @ {self.station_id} ({self.status})"

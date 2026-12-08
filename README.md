@@ -27,7 +27,7 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 
 ## Tests
 
-- Backend : `cd backend && python manage.py test elections_app` (70 tests : vote, anonymat des bulletins, permissions, résultats, codes d'accès, gel d'élection, attestations, procès-verbal, rappels)
+- Backend : `cd backend && python manage.py test elections_app` (163 tests : vote, anonymat des bulletins, permissions, résultats, codes d'accès, gel d'élection, attestations, procès-verbal, rappels)
 - Frontend : `cd frontend && npm run build`
 
 ## Variables d'environnement utiles
@@ -58,3 +58,22 @@ Sur la page d'accueil, seul l'espace électeur est visible. Sur ordinateur, **Ct
 - **Procès-verbal PDF** (provisoire pendant le vote, final après) avec empreinte SHA-256 des résultats et des bulletins ; l'empreinte peut être recalculée dans VES pour détecter toute modification ultérieure.
 - **Journal d'audit** par élection (consultable, exportable en CSV) : ouverture/fermeture, prolongations, modifications, candidats, codes, rappels, PV. Il n'enregistre jamais le choix des électeurs.
 - **Rappels aux non-votants** (email, 1 par heure maximum) et message prêt à copier pour WhatsApp/SMS.
+
+## Ouvrir le vote à tout organisateur
+
+- **Lien du vote** (`/#/e/<slug>`, avec QR code et affiche imprimable) : page publique du vote, inscription et connexion.
+- **Trois modes de liste** : *fermée* (liste importée), *hybride* (le lien complète la liste importée : l'électeur retrouve son nom et ajoute email/téléphone), *libre* (toute personne peut s'inscrire ; validation automatique ou manuelle ; chacun reçoit un code d'accès personnel affiché une seule fois).
+- **Formulaire d'inscription conçu par l'organisateur** : matricule, nom, email, téléphone, champs personnalisés (texte, nombre, date, liste de choix). Les champs cochés « Connexion » sont ceux demandés pour voter. Dates d'ouverture/fermeture, nombre maximum d'inscrits, texte d'accueil.
+
+## Électeurs sans téléphone
+
+- **Numéro de candidat** : le même numéro sur l'écran, les affiches, le bulletin papier, les résultats et le PV.
+- **Poste de vote assisté** (`/#/station`) : l'organisateur crée des postes et remet une clé à chaque agent. L'agent retrouve l'électeur sur la liste, le pointe (remplace la signature, empêche le double vote), puis l'électeur vote seul sur l'écran (borne plein écran, gros boutons, confirmation). Feuille d'émargement et liste électorale à signer en PDF.
+- **Résultats papier** (`/#/bureau`) : chaque bureau a deux opérateurs qui saisissent indépendamment les chiffres du procès-verbal (avec photo du PV). Validé seulement si les deux saisies concordent ; divergence arbitrée par l'organisateur avec motif obligatoire. Contrôles : total ≤ signatures, total général ≤ inscrits. Les résultats sont « provisoires » tant que tous les bureaux ne sont pas validés ; le PV détaille électronique / papier par bureau, et l'empreinte d'intégrité couvre aussi le papier.
+- **Mode hors ligne** : le poste télécharge la liste et une clé publique, fonctionne sans internet (rechargement possible grâce au service worker), chiffre chaque bulletin sur l'appareil et le range dans une file séparée de celle des pointages (aucun lien électeur/choix sur l'appareil). Synchronisation automatique au retour d'internet : pointages d'abord, puis bulletins, avec garde-fou anti-bourrage (bulletins acceptés ≤ pointages acceptés).
+
+### Limites connues
+- Le mode hors ligne exige **https** (ou localhost) pour le chiffrement du navigateur, et un téléchargement préalable des données.
+- Si un électeur pointé hors ligne a aussi voté ailleurs, son pointage est refusé à la synchronisation et un bulletin du poste est écarté (lequel ? impossible à savoir, c'est le prix du secret) : l'intégrité (autant de bulletins que de votants) est préservée, et l'écart est signalé.
+- Les justificatifs papier sont stockés dans `PRIVATE_MEDIA_ROOT` : sur un hébergement à disque éphémère (Render gratuit), prévoir un stockage persistant.
+- Les postes de vote et les chiffres papier reposent sur l'honnêteté des agents : VES contrôle (double saisie, émargement, journal) mais ne peut pas prouver.

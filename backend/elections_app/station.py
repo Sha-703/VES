@@ -1,11 +1,14 @@
 """API du poste de vote assisté : connexion par clé, recherche, pointage, vote sur borne."""
 import logging
+import uuid
+from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny
@@ -14,7 +17,8 @@ from rest_framework.response import Response
 from elections_app.auth import IsStation, LoginRateThrottle, get_field_account, issue_token
 from elections_app.codes import hash_field_key
 from elections_app.institution.serializers import CandidateSerializer
-from elections_app.models import AuditLog, FieldAccount, StationCheckin, Vote
+from elections_app.models import AuditLog, Ballot, FieldAccount, StationCheckin, Vote
+from elections_app.offline import decrypt_ballot, ensure_station_keys
 from elections_app.registration import roll_voters
 from elections_app.utils import election_window_is_open
 from elections_app.voting import record_vote, voter_can_vote
@@ -159,3 +163,132 @@ def station_cast(request):
     checkin.status = 'voted'
     checkin.save(update_fields=['status'])
     return Response({'ok': True}, status=status.HTTP_201_CREATED)
+
+
+# ----------------------------------------------------------------------------------------------- mode hors ligne
+MAX_OFFLINE_ROLL = 20000
+SYNC_BATCH = 500
+WINDOW_TOLERANCE = timedelta(minutes=10)  # l'horloge d'un appareil hors ligne n'est pas parfaite
+
+
+@api_view(['GET'])
+@permission_classes([IsStation])
+def station_bundle(request):
+    """Données à télécharger AVANT de passer hors ligne : liste électorale, candidats, clé publique de chiffrement."""
+    account = get_field_account(request, 'station')
+    election = account.election
+    roll = roll_voters(election)
+    if roll.count() > MAX_OFFLINE_ROLL:
+        return Response({'detail': f"La liste électorale dépasse {MAX_OFFLINE_ROLL} électeurs : le mode hors ligne n'est pas disponible."}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
+    voted = set(Vote.objects.filter(election=election).values_list('voter_id', flat=True))
+    candidates = CandidateSerializer(election.candidates.order_by('number', 'id'), many=True, context={'request': request}).data
+    return Response({
+        **station_summary(account),
+        'generated_at': timezone.now(),
+        'public_key': ensure_station_keys(election),
+        'candidates': [{'id': c['id'], 'number': c['number'], 'name': c['name'], 'position': c['position'], 'photo': c['photo']} for c in candidates],
+        'roll': [{'id': v.id, 'identifier': v.identifier, 'name': v.name, 'voted': v.id in voted} for v in roll.order_by('name', 'identifier')],
+    })
+
+
+def _parse_uid(value):
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
+@api_view(['POST'])
+@permission_classes([IsStation])
+def station_sync(request):
+    """Reçoit les pointages et les bulletins chiffrés enregistrés hors ligne (idempotent, par lots de 500).
+
+    Garde-fous : un pointage n'est accepté que pour un électeur de la liste qui n'a pas déjà voté ; et le nombre de bulletins
+    acceptés pour ce poste ne peut jamais dépasser le nombre de pointages hors ligne acceptés (impossible de « bourrer » l'urne).
+    """
+    account = get_field_account(request, 'station')
+    election = account.election
+    checkins = request.data.get('checkins') or []
+    ballots = request.data.get('ballots') or []
+    if not isinstance(checkins, list) or not isinstance(ballots, list) or len(checkins) > SYNC_BATCH or len(ballots) > SYNC_BATCH:
+        return Response({'detail': f'Envoyez au plus {SYNC_BATCH} éléments par lot.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    now = timezone.now()
+    lower = (election.start - WINDOW_TOLERANCE) if election.start else None
+    upper = ((election.end or now) + WINDOW_TOLERANCE)
+
+    def in_window(moment):
+        return moment is not None and (lower is None or moment >= lower) and moment <= min(upper, now + WINDOW_TOLERANCE)
+
+    out = {'checkins': {'accepted': [], 'rejected': []}, 'ballots': {'accepted': [], 'rejected': []}}
+
+    for item in checkins:
+        uid = _parse_uid(item.get('uid') if isinstance(item, dict) else None)
+        if uid is None:
+            out['checkins']['rejected'].append({'uid': None, 'reason': 'invalide'})
+            continue
+        if StationCheckin.objects.filter(uid=uid).exists():
+            out['checkins']['accepted'].append(str(uid))  # déjà reçu (renvoi après coupure) : on confirme
+            continue
+        at = parse_datetime(str(item.get('at') or ''))
+        voter = roll_voters(election).filter(id=item.get('voter_id')).first() if str(item.get('voter_id', '')).isdigit() else None
+        if not in_window(at):
+            reason = 'hors_periode'
+        elif voter is None or not voter_can_vote(election, voter):
+            reason = 'hors_liste'
+        elif Vote.objects.filter(election=election, voter=voter).exists():
+            reason = 'deja_vote'
+        else:
+            reason = None
+        if reason:
+            out['checkins']['rejected'].append({'uid': str(uid), 'voter_id': item.get('voter_id'), 'reason': reason})
+            continue
+        try:
+            with transaction.atomic():
+                Vote.objects.create(election=election, voter=voter, timestamp=at, channel='offline', station=account)
+                StationCheckin.objects.create(election=election, station=account, voter=voter, status='voted', assisted=bool(item.get('assisted')), created_at=at, uid=uid)
+                AuditLog.objects.create(action='vote_cast', actor=voter.identifier, detail={'election_id': election.id, 'station': account.name, 'offline': True})
+            out['checkins']['accepted'].append(str(uid))
+        except IntegrityError:
+            out['checkins']['rejected'].append({'uid': str(uid), 'voter_id': item.get('voter_id'), 'reason': 'deja_vote'})
+
+    allowance = Vote.objects.filter(station=account, channel='offline').count() - account.offline_ballots_accepted
+    for item in ballots:
+        uid = _parse_uid(item.get('uid') if isinstance(item, dict) else None)
+        if uid is None:
+            out['ballots']['rejected'].append({'uid': None, 'reason': 'invalide'})
+            continue
+        if Ballot.objects.filter(client_uid=uid).exists():
+            out['ballots']['accepted'].append(str(uid))
+            continue
+        if allowance <= 0:
+            out['ballots']['rejected'].append({'uid': str(uid), 'reason': 'excedent'})
+            continue
+        try:
+            content = decrypt_ballot(election, item.get('ct'))
+            candidate_id = content.get('c')
+            candidate = election.candidates.filter(id=candidate_id).first() if candidate_id is not None else None
+            if candidate_id is not None and candidate is None:
+                raise ValueError('candidat inconnu')
+        except ValueError:
+            out['ballots']['rejected'].append({'uid': str(uid), 'reason': 'illisible'})
+            continue
+        hour = parse_datetime(str(item.get('hour') or '')) or now
+        try:
+            Ballot.objects.create(election=election, candidate=candidate, cast_hour=hour.replace(minute=0, second=0, microsecond=0), client_uid=uid)
+        except IntegrityError:
+            out['ballots']['accepted'].append(str(uid))
+            continue
+        allowance -= 1
+        account.offline_ballots_accepted += 1
+        out['ballots']['accepted'].append(str(uid))
+    account.save(update_fields=['offline_ballots_accepted'])
+    account.last_seen = now
+    account.save(update_fields=['last_seen'])
+    AuditLog.objects.create(action='station_sync', actor=account.name, detail={
+        'election_id': election.id, 'station': account.name,
+        'checkins_accepted': len(out['checkins']['accepted']), 'checkins_rejected': len(out['checkins']['rejected']),
+        'ballots_accepted': len(out['ballots']['accepted']), 'ballots_rejected': len(out['ballots']['rejected'])})
+    # écart entre pointages et bulletins acceptés pour ce poste (devrait être 0 une fois tout synchronisé)
+    out['discrepancy'] = Vote.objects.filter(station=account, channel='offline').count() - account.offline_ballots_accepted
+    return Response(out)

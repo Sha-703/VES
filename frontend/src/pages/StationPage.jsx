@@ -1,10 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from '../components/FormComponents';
 import { API_HOST } from '../services/api';
-import { errorDetail, stationCancel, stationCast, stationCheckin, stationLogin, stationMe, stationSearch } from '../services/api';
+import { errorDetail, stationBundle, stationCancel, stationCast, stationCheckin, stationLogin, stationMe, stationSearch, stationSync } from '../services/api';
+import {
+  addBallot, addCheckin, allItems, cryptoAvailable, loadBundle, locallyCheckedIn, pendingCounts, removeItems, saveBundle, searchRoll, warmOfflineCache,
+} from '../services/offlineStation';
 
 const photoUrl = (p) => (!p ? null : p.startsWith('http') || p.startsWith('blob:') ? p : `${API_HOST}${p}`);
 const STATE_LABEL = { ok: 'Peut voter', waiting: 'Pointé — en cours', voted: 'A déjà voté' };
+const REASONS = { deja_vote: 'a déjà voté ailleurs', hors_liste: "n'est pas sur la liste", hors_periode: 'hors de la période de vote', invalide: 'donnée invalide', illisible: 'illisible', excedent: 'en excès' };
+
+// État de l'élection à partir des données téléchargées (utilisé hors ligne, avec l'horloge de l'appareil)
+const windowOpen = (e) => { const now = Date.now(); return (!e.start || now >= new Date(e.start)) && (!e.end || now < new Date(e.end)); };
 
 /** Poste de vote assisté : l'agent pointe l'électeur, puis l'électeur vote seul sur l'écran. */
 export default function StationPage() {
@@ -21,22 +28,54 @@ export default function StationPage() {
   const [choice, setChoice] = useState(undefined); // undefined = pas de choix ; null = vote blanc/nul ; objet = candidat
   const [thanks, setThanks] = useState(false);
   const searchRef = useRef(null);
+  // ---- mode hors ligne
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [forceOffline, setForceOffline] = useState(false);
+  const [bundle, setBundle] = useState(null);
+  const [pending, setPending] = useState({ checkins: 0, ballots: 0 });
+  const [localDone, setLocalDone] = useState(new Set());
+  const [syncing, setSyncing] = useState(false);
+  const [report, setReport] = useState(null);
+  const offlineMode = forceOffline || !online;
+  const hasPending = pending.checkins + pending.ballots > 0;
+
+  const refreshLocal = useCallback(async () => {
+    try { setPending(await pendingCounts()); setLocalDone(await locallyCheckedIn()); } catch (e) { /* stockage indisponible */ }
+  }, []);
+  useEffect(() => { refreshLocal(); loadBundle().then(setBundle).catch(() => {}); }, [refreshLocal]);
+  useEffect(() => {
+    const up = () => setOnline(true); const down = () => setOnline(false);
+    window.addEventListener('online', up); window.addEventListener('offline', down);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+  }, []);
+  // met en cache les fichiers de l'application dès que le poste est ouvert avec internet (rechargement possible hors ligne)
+  useEffect(() => { if (authed && online) warmOfflineCache(); }, [authed, online]);
 
   const loadMe = useCallback(async () => {
     try { setMe((await stationMe()).data); setError(''); }
-    catch (e) { if (e.response?.status === 401) setAuthed(false); else setError(await errorDetail(e)); }
+    catch (e) {
+      if (e.response?.status === 401) { setAuthed(false); return; }
+      const local = await loadBundle().catch(() => null);
+      if (local && !e.response) { setMe({ station: local.station, election: local.election, candidates: local.candidates, waiting: 0, votes: 0 }); setError(''); }
+      else setError(await errorDetail(e));
+    }
   }, []);
   useEffect(() => { if (authed) loadMe(); }, [authed, loadMe]);
+  // hors ligne : on s'appuie sur les données téléchargées
+  useEffect(() => {
+    if (authed && offlineMode && bundle) setMe((m) => ({ ...(m || {}), station: bundle.station, election: { ...bundle.election, voting_open: windowOpen(bundle.election) }, candidates: bundle.candidates, waiting: 0, votes: pending.checkins }));
+  }, [authed, offlineMode, bundle, pending.checkins]);
 
   // recherche d'électeur avec un léger délai
   useEffect(() => {
     if (!authed || kiosk) return undefined;
     if (query.trim().length < 2) { setResults([]); return undefined; }
+    if (offlineMode) { setResults(bundle ? searchRoll(bundle, query, localDone) : []); return undefined; }
     const t = setTimeout(async () => {
       try { setResults((await stationSearch(query.trim())).data.results); } catch (e) { setError(await errorDetail(e)); }
     }, 300);
     return () => clearTimeout(t);
-  }, [query, authed, kiosk]);
+  }, [query, authed, kiosk, offlineMode, bundle, localDone]);
 
   const login = async (e) => {
     e.preventDefault();
@@ -48,10 +87,61 @@ export default function StationPage() {
     } catch (err) { setError(await errorDetail(err, 'Connexion impossible.')); }
     finally { setBusy(false); }
   };
+  const prepare = async () => {
+    setBusy(true); setError(''); setInfo('');
+    try {
+      const data = (await stationBundle()).data;
+      await saveBundle(data); setBundle(data);
+      await warmOfflineCache();
+      setInfo(`Mode hors ligne prêt : ${data.roll.length} électeur(s) et ${data.candidates.length} candidat(s) téléchargés.`);
+    } catch (err) { setError(await errorDetail(err, 'Préparation impossible (connexion requise).')); }
+    finally { setBusy(false); }
+  };
+
+  const chunk = (arr, n) => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
+  const syncNow = useCallback(async () => {
+    setSyncing(true); setError(''); setInfo('');
+    try {
+      const rejected = []; let accepted = 0; let excess = 0; let unreadable = 0;
+      // 1) tous les pointages d'abord, 2) puis les bulletins (le serveur limite les bulletins aux pointages acceptés)
+      const checkins = (await allItems('checkins')).sort((a, b) => a.at.localeCompare(b.at));
+      for (const part of chunk(checkins, 500)) {
+        const res = (await stationSync({ checkins: part, ballots: [] })).data;
+        accepted += res.checkins.accepted.length;
+        res.checkins.rejected.forEach((r) => rejected.push(r));
+        await removeItems('checkins', part.map((c) => c.uid));
+      }
+      const ballots = (await allItems('ballots')).sort((a, b) => a.r - b.r); // ordre aléatoire : aucun lien avec les pointages
+      for (const part of chunk(ballots, 500)) {
+        const res = (await stationSync({ checkins: [], ballots: part.map(({ uid, ct, hour }) => ({ uid, ct, hour })) })).data;
+        res.ballots.rejected.forEach((r) => { if (r.reason === 'excedent') excess += 1; else unreadable += 1; });
+        await removeItems('ballots', part.map((b) => b.uid));
+      }
+      setReport({ accepted, rejected, excess, unreadable, at: new Date() });
+      await refreshLocal(); await loadMe();
+    } catch (err) {
+      if (err.response?.status === 401) { setAuthed(false); setError('Session expirée : reconnectez-vous avec la clé du poste, puis synchronisez. Les votes enregistrés sont conservés sur cet appareil.'); }
+      else setError(await errorDetail(err, 'Synchronisation impossible. Les votes restent sur cet appareil.'));
+    } finally { setSyncing(false); }
+  }, [loadMe, refreshLocal]);
+  // synchronisation automatique au retour d'internet
+  useEffect(() => { if (online && authed && hasPending && !syncing && !kiosk) syncNow(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [online]);
+
   const logout = () => { localStorage.removeItem('station_token'); setAuthed(false); setMe(null); setResults([]); setQuery(''); };
 
   const startVote = async (voter) => {
     setBusy(true); setError(''); setInfo('');
+    if (offlineMode) {
+      try {
+        if (!bundle || !cryptoAvailable()) throw new Error('prep');
+        const item = await addCheckin(voter.id, assisted);
+        await refreshLocal();
+        setChoice(undefined); setKiosk({ offline: true, uid: item.uid });
+      } catch (err) {
+        setError(err.message === 'prep' ? "Mode hors ligne indisponible : préparez-le d'abord avec internet (et ouvrez le site en https)." : "Pointage impossible sur cet appareil.");
+      } finally { setBusy(false); }
+      return;
+    }
     try {
       const checkinId = voter.checkin_id || (await stationCheckin(voter.id, assisted)).data.checkin_id;
       setChoice(undefined); setKiosk({ checkinId });
@@ -62,16 +152,18 @@ export default function StationPage() {
   const confirm = async () => {
     setBusy(true); setError('');
     try {
-      await stationCast(kiosk.checkinId, choice ? choice.id : null);
+      if (kiosk.offline) await addBallot(bundle.public_key, choice ? choice.id : null);
+      else await stationCast(kiosk.checkinId, choice ? choice.id : null);
       setThanks(true);
-      setTimeout(() => { setThanks(false); setKiosk(null); setChoice(undefined); setQuery(''); setResults([]); setAssisted(false); setInfo('Vote enregistré.'); loadMe(); searchRef.current?.focus(); }, 4000);
+      setTimeout(() => { setThanks(false); setKiosk(null); setChoice(undefined); setQuery(''); setResults([]); setAssisted(false); setInfo(offlineMode ? 'Vote enregistré sur cet appareil (chiffré). Il sera envoyé à la prochaine synchronisation.' : 'Vote enregistré.'); refreshLocal(); if (!offlineMode) loadMe(); searchRef.current?.focus(); }, 4000);
     } catch (err) {
       setError(await errorDetail(err, "Le vote n'a pas pu être enregistré."));
       if (err.response?.status === 409) { setKiosk(null); setChoice(undefined); loadMe(); }
     } finally { setBusy(false); }
   };
   const cancelCheckin = async () => {
-    try { await stationCancel(kiosk.checkinId); } catch (e) { /* déjà annulé */ }
+    if (kiosk.offline) { await removeItems('checkins', [kiosk.uid]); await refreshLocal(); }
+    else { try { await stationCancel(kiosk.checkinId); } catch (e) { /* déjà annulé */ } }
     setKiosk(null); setChoice(undefined); setInfo('Pointage annulé.');
   };
 
@@ -86,6 +178,8 @@ export default function StationPage() {
           <input id="station-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required />
         </div>
         <button className="btn-primary btn-block" disabled={busy}>{busy ? 'Connexion…' : 'Ouvrir le poste'}</button>
+        {hasPending && <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{pending.checkins} vote(s) enregistré(s) hors ligne attendent d'être envoyés : connectez-vous pour les synchroniser.</p>}
+        {!online && <p className="muted" style={{ fontSize: 13 }}>Pas de connexion : la clé ne peut pas être vérifiée.</p>}
       </form>
     );
   }
@@ -149,13 +243,44 @@ export default function StationPage() {
             </span>
           </div>
           <div style={{ textAlign: 'right' }}>
-            <strong style={{ fontSize: '1.6rem' }}>{me.votes}</strong><div className="muted" style={{ fontSize: 13 }}>votes à ce poste</div>
+            <strong style={{ fontSize: '1.6rem' }}>{me.votes}</strong><div className="muted" style={{ fontSize: 13 }}>{offlineMode ? 'votes hors ligne' : 'votes à ce poste'}</div>
             <button className="btn-secondary btn-small" onClick={logout} style={{ marginTop: 6 }}>Quitter</button>
           </div>
         </div>
       </div>
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="toolbar" style={{ marginBottom: 0 }}>
+          <div>
+            <span className={`status-chip ${offlineMode ? 'status-chip--closed' : 'status-chip--open'}`}><span className="status-chip__dot" aria-hidden="true" />{offlineMode ? 'Mode hors ligne' : 'En ligne'}</span>
+            {hasPending && <div style={{ fontSize: 13, marginTop: 4 }}><strong>{pending.checkins}</strong> vote(s) à synchroniser</div>}
+            {bundle && <div className="muted" style={{ fontSize: 12 }}>Prêt hors ligne : {bundle.roll.length} électeurs · {new Date(bundle.generated_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>}
+          </div>
+          <div className="btn-row">
+            <button className="btn-secondary btn-small" onClick={prepare} disabled={busy || !online}>{bundle ? 'Actualiser les données' : 'Préparer le mode hors ligne'}</button>
+            <button className="btn-primary btn-small" onClick={syncNow} disabled={syncing || !online || !hasPending}>{syncing ? 'Envoi…' : 'Synchroniser'}</button>
+          </div>
+        </div>
+        <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, cursor: 'pointer', fontSize: 14 }}>
+          <input type="checkbox" checked={forceOffline} onChange={(e) => setForceOffline(e.target.checked)} style={{ width: 22, height: 22, flex: 'none' }} />
+          <span>Travailler hors ligne même si internet est disponible</span>
+        </label>
+      </div>
       {error && <Alert type="error">{error}</Alert>}
       {info && <Alert type="success">{info}</Alert>}
+      {report && (
+        <Alert type={report.rejected.length || report.excess || report.unreadable ? 'error' : 'success'}>
+          <strong>Synchronisation terminée : {report.accepted} vote(s) envoyé(s).</strong>
+          {report.rejected.length > 0 && (
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {report.rejected.map((r, i) => {
+                const v = bundle?.roll.find((x) => x.id === Number(r.voter_id));
+                return <li key={i}>{v ? `${v.name || v.identifier} (${v.identifier})` : 'Électeur'} — non retenu : {REASONS[r.reason] || r.reason}</li>;
+              })}
+            </ul>
+          )}
+          {(report.excess > 0 || report.unreadable > 0) && <div>{report.excess + report.unreadable} bulletin(s) écarté(s) par le serveur (liés aux pointages non retenus). L'organisateur en est informé dans le journal.</div>}
+        </Alert>
+      )}
       <div className="card">
         <h2 style={{ marginTop: 0 }}>1. Retrouver l'électeur</h2>
         <label htmlFor="station-search" className="sr-only">Matricule ou nom</label>

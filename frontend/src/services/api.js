@@ -397,6 +397,8 @@ export const stationSearch = (q) => api.get('/station/voters/', { params: { q } 
 export const stationCheckin = (voter_id, assisted = false) => api.post('/station/checkin/', { voter_id, assisted });
 export const stationCancel = (checkin_id) => api.post('/station/cancel/', { checkin_id });
 export const stationCast = (checkin_id, candidate_id) => api.post('/station/cast/', { checkin_id, candidate_id });
+export const stationBundle = () => api.get('/station/bundle/');
+export const stationSync = (data) => api.post('/station/sync/', data);
 
 // Bureau de vote papier : saisie des résultats (opérateur)
 export const bureauLogin = (key) => api.post('/bureau/login/', { key });

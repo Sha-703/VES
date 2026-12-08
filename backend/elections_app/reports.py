@@ -29,6 +29,7 @@ ACTION_LABELS = {
     'station_created': 'Poste de vote créé',
     'station_updated': 'Poste de vote modifié',
     'station_checkin': 'Électeur pointé à un poste',
+    'station_sync': 'Synchronisation d\'un poste hors ligne',
     'registration_config_updated': "Réglages d'inscription modifiés",
     'registrations_decided': 'Inscriptions validées / refusées',
     'paper_bureau_created': 'Bureau papier créé',

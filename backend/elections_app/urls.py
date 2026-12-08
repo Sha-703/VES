@@ -38,4 +38,6 @@ urlpatterns = [
     path('station/checkin/', st.station_checkin, name='station_checkin'),
     path('station/cancel/', st.station_cancel, name='station_cancel'),
     path('station/cast/', st.station_cast, name='station_cast'),
+    path('station/bundle/', st.station_bundle, name='station_bundle'),
+    path('station/sync/', st.station_sync, name='station_sync'),
 ]
