@@ -159,3 +159,7 @@ REST_FRAMEWORK = {
 
 # Durée de validité des tokens d'API (institution et électeur)
 AUTH_TOKEN_TTL_HOURS = int(os.environ.get('AUTH_TOKEN_TTL_HOURS', '24'))
+
+# Justificatifs privés (photos des procès-verbaux papier) : jamais servis publiquement.
+# Attention : sur un hébergement à disque éphémère (Render gratuit), prévoir un stockage persistant.
+PRIVATE_MEDIA_ROOT = os.environ.get('PRIVATE_MEDIA_ROOT', str(BASE_DIR / 'private_media'))

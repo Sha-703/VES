@@ -14,7 +14,7 @@ from elections_app.reports import (
     ACTION_LABELS, build_proces_verbal, election_audit_queryset, integrity_digest,
 )
 from elections_app.registration import roll_voters
-from elections_app.tally import tally
+from elections_app.tally import full_tally
 from elections_app.utils import election_window_is_open, send_reminders_async
 
 REMINDER_COOLDOWN = timedelta(hours=1)
@@ -25,21 +25,21 @@ class ElectionReportsMixin:
     """À mélanger à ElectionViewSet (utilise get_object et _require_owner)."""
 
     def _figures(self, election):
-        by_candidate, nul, total = tally(election)
+        by_candidate, nul, total, detail = full_tally(election)
         eligible = roll_voters(election).count()
-        voted = Vote.objects.filter(election=election).count()
+        voted = Vote.objects.filter(election=election).count() + detail['paper']['ballots']
         digest = integrity_digest(election, by_candidate, nul, total, voted, eligible)
-        return by_candidate, nul, total, voted, eligible, digest
+        return by_candidate, nul, total, voted, eligible, digest, detail
 
     @action(detail=True, methods=['get'])
     def proces_verbal(self, request, pk=None):
         election = self.get_object()
         self._require_owner(request, election)
-        by_candidate, nul, total, voted, eligible, digest = self._figures(election)
+        by_candidate, nul, total, voted, eligible, digest, detail = self._figures(election)
         is_open = election_window_is_open(election)
         # le PV ne garde que l'essentiel (les imports d'électeurs restent visibles dans le journal complet)
         events = list(election_audit_queryset(election).exclude(action='voters_imported').order_by('timestamp'))
-        pdf = build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_open, digest, events)
+        pdf = build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_open, digest, events, detail)
         AuditLog.objects.create(action='proces_verbal_generated', actor=request.user.username,
                                 detail={'election_id': election.id, 'digest': digest, 'provisional': is_open})
         response = HttpResponse(pdf, content_type='application/pdf')
@@ -53,7 +53,7 @@ class ElectionReportsMixin:
         """Empreinte actuelle : à comparer à celle imprimée sur le procès-verbal."""
         election = self.get_object()
         self._require_owner(request, election)
-        *_, digest = self._figures(election)
+        digest = self._figures(election)[5]
         return Response({'digest': digest, 'computed_at': timezone.now()})
 
     @action(detail=True, methods=['get'])

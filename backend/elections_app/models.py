@@ -1,6 +1,9 @@
 import secrets
 import uuid
 
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
+
 from django.db import models
 from django.utils import timezone
 from django.db.models import Q
@@ -232,9 +235,67 @@ class FieldAccount(models.Model):
     active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_seen = models.DateTimeField(null=True, blank=True)
+    # Opérateur de bureau papier : bureau concerné et numéro de saisie (1 ou 2)
+    bureau = models.ForeignKey('PaperBureau', null=True, blank=True, on_delete=models.CASCADE, related_name='operators')
+    slot = models.PositiveSmallIntegerField(null=True, blank=True)
 
     def __str__(self):
         return f"{self.get_kind_display()} « {self.name} » ({self.election_id})"
+
+
+# Les justificatifs (photos des procès-verbaux papier) ne sont jamais servis publiquement
+def get_private_storage():
+    # évalué à l'usage (pas à l'import) : le dossier peut être changé par la configuration ou les tests
+    return FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT)
+
+
+class PaperBureau(models.Model):
+    """Bureau de vote papier dont les résultats sont saisis à la main (double saisie)."""
+    election = models.ForeignKey(Election, on_delete=models.CASCADE, related_name='paper_bureaus')
+    name = models.CharField(max_length=100)
+    status = models.CharField(max_length=10, default='open', choices=[('open', 'En cours de saisie'), ('conflict', 'Divergence'), ('validated', 'Validé')])
+    conflict_note = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('election', 'name')
+
+    def __str__(self):
+        return f"Bureau papier « {self.name} » ({self.status})"
+
+
+class PaperEntry(models.Model):
+    """Une des deux saisies indépendantes d'un bureau (opérateur 1 ou 2)."""
+    bureau = models.ForeignKey(PaperBureau, on_delete=models.CASCADE, related_name='entries')
+    slot = models.PositiveSmallIntegerField()
+    account = models.ForeignKey(FieldAccount, null=True, on_delete=models.SET_NULL, related_name='entries')
+    # {'lines': {candidate_id: voix}, 'null_votes': n, 'signatures': n|None, 'pv_number': str}
+    data = models.JSONField(default=dict)
+    proof = models.FileField(upload_to='paper_proofs/', storage=get_private_storage, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ('bureau', 'slot')
+
+
+class PaperResult(models.Model):
+    """Résultat validé d'un bureau papier (les deux saisies concordent, ou arbitrage motivé de l'organisateur)."""
+    bureau = models.OneToOneField(PaperBureau, on_delete=models.CASCADE, related_name='result')
+    null_votes = models.PositiveIntegerField(default=0)
+    signatures = models.PositiveIntegerField(null=True, blank=True)
+    pv_number = models.CharField(max_length=60, blank=True)
+    validated_by = models.CharField(max_length=12, default='double_entry')  # double_entry | organizer
+    override_reason = models.CharField(max_length=300, blank=True)
+    validated_at = models.DateTimeField(default=timezone.now)
+
+
+class PaperResultLine(models.Model):
+    result = models.ForeignKey(PaperResult, on_delete=models.CASCADE, related_name='lines')
+    candidate = models.ForeignKey(Candidate, on_delete=models.CASCADE, related_name='paper_lines')
+    votes = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        unique_together = ('result', 'candidate')
 
 
 class StationCheckin(models.Model):

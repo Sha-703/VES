@@ -20,7 +20,8 @@ const api = axios.create({
 // ---------------------------------------------------------------------------
 const isVoterUrl = (url = '') => url.includes('/votes/');
 const isStationUrl = (url = '') => url.includes('/station/');
-const tokenKeyFor = (url = '') => (isStationUrl(url) ? 'station_token' : isVoterUrl(url) ? 'voter_token' : 'token');
+const isBureauUrl = (url = '') => url.includes('/bureau/');
+const tokenKeyFor = (url = '') => (isStationUrl(url) ? 'station_token' : isBureauUrl(url) ? 'bureau_token' : isVoterUrl(url) ? 'voter_token' : 'token');
 
 // ---------------------------------------------------------------------------
 // Serveur lent (hébergement gratuit Render qui « s'endort ») : après 4 s sans réponse on prévient
@@ -103,6 +104,12 @@ api.interceptors.response.use(
       const requestUrl = config?.url || '';
       // connexions et inscriptions (institution, électeur, lien public d'un vote) : un 401 y signifie « identifiants incorrects », pas « session expirée »
       const isAuthFlow = requestUrl.includes('/login/') || requestUrl.includes('/register/') || requestUrl.includes('/verify_email/');
+
+      if (isBureauUrl(requestUrl)) {
+        localStorage.removeItem('bureau_token');
+        if (typeof window !== 'undefined') window.location.hash = '#/bureau';
+        return Promise.reject(error);
+      }
 
       if (isStationUrl(requestUrl)) {
         // Session du poste expirée : on revient à l'écran de saisie de la clé
@@ -390,6 +397,18 @@ export const stationSearch = (q) => api.get('/station/voters/', { params: { q } 
 export const stationCheckin = (voter_id, assisted = false) => api.post('/station/checkin/', { voter_id, assisted });
 export const stationCancel = (checkin_id) => api.post('/station/cancel/', { checkin_id });
 export const stationCast = (checkin_id, candidate_id) => api.post('/station/cast/', { checkin_id, candidate_id });
+
+// Bureau de vote papier : saisie des résultats (opérateur)
+export const bureauLogin = (key) => api.post('/bureau/login/', { key });
+export const bureauMe = () => api.get('/bureau/me/');
+export const bureauSubmit = (form) => api.post('/bureau/entry/', form);
+
+// Suivi des bureaux papier (organisateur)
+export const getPaperBureaus = (id) => api.get(`/elections/${id}/paper_bureaus/`);
+export const createPaperBureau = (id, name) => api.post(`/elections/${id}/paper_bureaus/`, { name });
+export const updatePaperBureau = (id, data) => api.post(`/elections/${id}/paper_bureaus_update/`, data);
+export const resolvePaperBureau = (id, data) => api.post(`/elections/${id}/paper_resolve/`, data);
+export const getPaperProof = (id, entry) => api.get(`/elections/${id}/paper_proof/`, { params: { entry }, responseType: 'blob' });
 
 // Gestion des postes (organisateur)
 export const getStations = (id) => api.get(`/elections/${id}/stations/`);

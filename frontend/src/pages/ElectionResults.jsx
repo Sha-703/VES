@@ -20,6 +20,7 @@ export default function ElectionResults() {
   const [loading, setLoading] = useState(false);
   const [timeline, setTimeline] = useState([]);
   const [eligibleCount, setEligibleCount] = useState(null);
+  const [paperInfo, setPaperInfo] = useState(null);
   const [votedCount, setVotedCount] = useState(null);
   const [showNullVotes, setShowNullVotes] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -90,6 +91,7 @@ export default function ElectionResults() {
           const currentRound = res.data.current_round || 1;
 
           // participation fournie par l'API (une seule requête, plus de chargement de toute la liste d'électeurs)
+          setPaperInfo(res.data.paper && res.data.paper.bureaus_total ? { ...res.data.paper, provisional: res.data.provisional } : null);
           setEligibleCount(res.data.eligible_voters ?? null);
           setVotedCount(res.data.voted_voters ?? null);
 
@@ -235,6 +237,14 @@ export default function ElectionResults() {
           <button className="btn-secondary" onClick={() => navigate(-1)}>← Retour</button>
           <h1 className="page-title">{meta.election_title || 'Résultats de l\'élection'}</h1>
           <div style={{ color: '#666', fontSize: 13 }}>Résultats consolidés de l'élection</div>
+          {paperInfo && (
+            <div style={{ marginTop: 8 }}>
+              <Alert type={paperInfo.provisional ? 'error' : 'success'}>
+                {paperInfo.provisional ? 'Résultats provisoires : ' : 'Résultats complets : '}
+                {paperInfo.bureaus_validated} bureau(x) papier validé(s) sur {paperInfo.bureaus_total} ({paperInfo.ballots} bulletins papier comptés).
+              </Alert>
+            </div>
+          )}
         </div>
         <div className="btn-row">
           <button className="btn-secondary" onClick={exportCSV}>Exporter CSV</button>

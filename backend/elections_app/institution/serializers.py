@@ -85,7 +85,12 @@ class CandidateSerializer(serializers.ModelSerializer):
             return None
         # Compte pré-calculé par ElectionViewSet.get_queryset quand disponible
         count = getattr(obj, '_ballot_count', None)
-        return count if count is not None else obj.ballots.count()
+        paper = getattr(obj, '_paper_count', None)
+        if count is None:
+            from elections_app.tally import paper_totals
+            count = obj.ballots.count()
+            paper = paper_totals(obj.election)['by_candidate'].get(obj.id, 0)
+        return count + (paper or 0)
     
     def to_representation(self, instance):
         """Override to return absolute URL for photo in responses."""

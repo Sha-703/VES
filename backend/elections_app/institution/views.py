@@ -13,19 +13,21 @@ from django.conf import settings
 from elections_app.models import Election, Candidate, Vote, Voter, Institution, AuditLog
 from elections_app.models import VoterImportFile
 from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
-from elections_app.tally import tally
+from elections_app.tally import full_tally
 from elections_app.registration import roll_voters
 from elections_app.lock import ElectionLocked, election_is_locked, same_moment
 from elections_app.institution.voter_codes import VoterCodesMixin
 from elections_app.institution.election_reports import ElectionReportsMixin
 from elections_app.institution.election_registration import ElectionRegistrationMixin
 from elections_app.institution.election_field import ElectionFieldMixin
+from elections_app.institution.election_paper import ElectionPaperMixin
 from elections_app.institution.serializers import (
     ElectionSerializer, CandidateSerializer, VoterSerializer,
     InstitutionSerializer, InstitutionRegisterSerializer,
     VoterImportFileSerializer,
 )
-from django.db.models import Count, Prefetch
+from django.db.models import Count, Prefetch, Q, Sum
+from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncMinute, TruncHour
 from django.core.mail import send_mail
 import logging
@@ -458,7 +460,7 @@ class InstitutionViewSet(viewsets.ModelViewSet):
         return Response({'total_voters': total_voters, 'eligible_voters': eligible_voters, 'last_import': last_import_detail}, status=status.HTTP_200_OK)
 
 
-class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionReportsMixin, viewsets.ModelViewSet):
+class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrationMixin, ElectionReportsMixin, viewsets.ModelViewSet):
     """ViewSet for Elections (institution can CRUD, voter can list)."""
     queryset = Election.objects.all()
     serializer_class = ElectionSerializer
@@ -516,7 +518,10 @@ class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionRep
             institution = user.institution
             # Voix par candidat calculées en une seule requête pour tout le tableau de bord
             return Election.objects.filter(institution=institution).prefetch_related(
-                Prefetch('candidates', queryset=Candidate.objects.annotate(_ballot_count=Count('ballots')))
+                Prefetch('candidates', queryset=Candidate.objects.annotate(
+                    _ballot_count=Count('ballots', distinct=True),
+                    _paper_count=Coalesce(Sum('paper_lines__votes', filter=Q(paper_lines__result__bureau__status='validated')), 0),
+                ))
             )
 
         # Cas électeur ou anonyme : ne retourner que les élections ouvertes de l'institution demandée
@@ -711,7 +716,7 @@ class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionRep
                             continue
                 else:
                     # Si aucun id qualifié n'est fourni, prendre par défaut les 2 premiers par nombre de voix
-                    by_candidate, _nul, _total = tally(election)
+                    by_candidate, _nul, _total, _detail = full_tally(election)
                     ranked = sorted(election.candidates.all(), key=lambda c: by_candidate.get(c.id, 0), reverse=True)
                     for c in ranked[:2]:
                         Candidate.objects.create(
@@ -810,7 +815,9 @@ class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionRep
         """Agrège les résultats de l'élection à partir des bulletins anonymes (une seule requête SQL)."""
         election = self.get_object()
         self._require_owner(request, election)
-        by_candidate, nul_count, total_votes = tally(election)
+        # bulletins électroniques (en ligne + postes) + bureaux papier validés
+        by_candidate, nul_count, total_votes, detail = full_tally(election)
+        paper = detail['paper']
 
         def pct(n):
             return round((n / total_votes) * 100, 2) if total_votes > 0 else 0.0
@@ -818,13 +825,16 @@ class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionRep
         counts = []
         for candidate in election.candidates.all():
             vcount = by_candidate.get(candidate.id, 0)
-            counts.append({'candidate_id': candidate.id, 'number': candidate.number, 'candidate_name': candidate.name, 'votes': vcount, 'percent': pct(vcount)})
+            counts.append({'candidate_id': candidate.id, 'number': candidate.number, 'candidate_name': candidate.name, 'votes': vcount, 'percent': pct(vcount),
+                           'online_votes': detail['online_by'].get(candidate.id, 0), 'paper_votes': paper['by_candidate'].get(candidate.id, 0)})
         # placeholder 'Vote nul'
-        counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count)})
+        counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count),
+                       'online_votes': detail['online_nul'], 'paper_votes': paper['nul']})
 
         # Participation : électeurs éligibles de l'institution et électeurs ayant déjà émargé
         eligible_voters = roll_voters(election).count()
-        voted_voters = Vote.objects.filter(election=election).count()
+        # votants = émargements électroniques + bulletins des bureaux papier validés
+        voted_voters = Vote.objects.filter(election=election).count() + paper['ballots']
         winner = election.finalized_winner
 
         response = {
@@ -840,6 +850,9 @@ class ElectionViewSet(ElectionFieldMixin, ElectionRegistrationMixin, ElectionRep
             'voted_voters': voted_voters,
             'participation_rate': round((voted_voters / eligible_voters) * 100, 2) if eligible_voters else 0,
             'candidates': counts,
+            # Tant que des bureaux papier ne sont pas validés, le résultat est provisoire
+            'paper': {'bureaus_total': paper['bureaus_total'], 'bureaus_validated': paper['bureaus_validated'], 'ballots': paper['ballots']},
+            'provisional': paper['bureaus_validated'] < paper['bureaus_total'],
         }
 
         # Vérification du gagnant pour un scrutin à un tour

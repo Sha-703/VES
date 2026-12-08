@@ -783,3 +783,9 @@ button:disabled, .button:disabled {
 .kiosk__cancel { margin-top: 24px; opacity: 0.8; }
 .kiosk__center { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 10px; max-width: 640px; width: 100%; }
 .kiosk__action { min-height: 64px; min-width: 200px; font-size: 1.2rem; }
+
+/* ===== Saisie des résultats papier ===== */
+.paper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid #eef0f3; }
+.paper-row label { flex: 1; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+.paper-row input { width: 110px; flex: none; text-align: right; font-size: 1.3rem; }
+.paper-row__num { display: inline-block; min-width: 1.8em; text-align: center; font-weight: 800; color: var(--primary); }

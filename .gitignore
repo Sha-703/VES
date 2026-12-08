@@ -17,3 +17,5 @@ __pycache__/
 # System
 .DS_Store
 Thumbs.db
+
+backend/private_media/
