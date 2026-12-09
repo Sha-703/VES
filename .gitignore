@@ -19,3 +19,8 @@ __pycache__/
 Thumbs.db
 
 backend/private_media/
+
+backend/.env
+backend/db.sqlite3
+backend/media/
+backend/staticfiles/

@@ -32,8 +32,14 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 
 ## Variables d'environnement utiles
 
+> Base de données PostgreSQL (Neon) et déploiement : voir `backend/MIGRATION_POSTGRES.md`. `.env.example` liste toutes les variables.
+
 | Variable | Rôle | Défaut |
 |---|---|---|
+| `DATABASE_URL` | Chaîne PostgreSQL (vide = SQLite locale) | — |
+| `SECRET_KEY` | Clé secrète, **obligatoire en production** | — |
+| `DEBUG` | Mode développement | `False` |
+| `ALLOWED_HOSTS` | Hôtes autorisés (séparés par des virgules) | domaine Render |
 | `AUTH_TOKEN_TTL_HOURS` | Durée de validité des tokens (institution et électeur) | `24` |
 | `LOGIN_THROTTLE_RATE` | Limite de tentatives de connexion institution (par IP) | `20/min` |
 | `NUM_PROXIES` | Nombre de proxies devant l'API (Render = 1), pour lire la vraie IP | `1` |
