@@ -14,16 +14,17 @@ def voter_can_vote(election, voter):
     return True
 
 
-def record_vote(election, voter, candidate, channel='online', station=None, now=None):
+def record_vote(election, voter, candidate, channel='online', station=None, now=None, round_number=None):
     """Enregistre l'émargement ET le bulletin anonyme dans une seule transaction.
 
-    Lève IntegrityError si l'électeur a déjà voté (contrainte d'unicité, même en cas de requêtes simultanées).
+    Lève IntegrityError si l'électeur a déjà voté AU TOUR CONCERNÉ (contrainte d'unicité, même en cas de requêtes simultanées).
     """
     now = now or timezone.now()
+    r = round_number or election.current_round or 1
     with transaction.atomic():
-        Vote.objects.create(election=election, voter=voter, timestamp=now, channel=channel, station=station)
-        Ballot.objects.create(election=election, candidate=candidate, cast_hour=now.replace(minute=0, second=0, microsecond=0))
-        detail = {'election_id': election.id}
+        Vote.objects.create(election=election, voter=voter, timestamp=now, channel=channel, station=station, round=r)
+        Ballot.objects.create(election=election, candidate=candidate, cast_hour=now.replace(minute=0, second=0, microsecond=0), round=r)
+        detail = {'election_id': election.id, 'round': r}
         if station is not None:
             detail['station'] = station.name
         AuditLog.objects.create(action='vote_cast', actor=voter.identifier, detail=detail)

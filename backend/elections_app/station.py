@@ -20,6 +20,7 @@ from elections_app.institution.serializers import CandidateSerializer
 from elections_app.models import AuditLog, Ballot, FieldAccount, StationCheckin, Vote
 from elections_app.offline import decrypt_ballot, ensure_station_keys
 from elections_app.registration import roll_voters
+from elections_app.rounds import active_candidates, round_window
 from elections_app.utils import election_window_is_open
 from elections_app.voting import record_vote, voter_can_vote
 
@@ -43,7 +44,7 @@ def station_summary(account):
     return {
         'station': {'id': account.id, 'name': account.name},
         'election': {
-            'id': election.id, 'title': election.title, 'institution': election.institution.name,
+            'id': election.id, 'title': election.title, 'institution': election.institution.name, 'round': election.current_round,
             'voting_open': election_window_is_open(election), 'start': election.start, 'end': election.end,
         },
     }
@@ -75,12 +76,12 @@ def station_me(request):
     account = get_field_account(request, 'station')
     _touch(account)
     election = account.election
-    candidates = CandidateSerializer(election.candidates.order_by('number', 'id'), many=True, context={'request': request}).data
+    candidates = CandidateSerializer(active_candidates(election).order_by('number', 'id'), many=True, context={'request': request}).data
     return Response({
         **station_summary(account),
         'candidates': [{'id': c['id'], 'number': c['number'], 'name': c['name'], 'position': c['position'], 'photo': c['photo']} for c in candidates],
-        'waiting': StationCheckin.objects.filter(station=account, status='waiting').count(),
-        'votes': Vote.objects.filter(station=account).count(),
+        'waiting': StationCheckin.objects.filter(station=account, status='waiting', round=election.current_round).count(),
+        'votes': Vote.objects.filter(station=account, round=election.current_round).count(),
     })
 
 
@@ -94,8 +95,8 @@ def station_voters(request):
         return Response({'results': []})
     voters = list(roll_voters(election).filter(Q(identifier__icontains=query) | Q(name__icontains=query)).order_by('name', 'identifier')[:20])
     ids = [v.id for v in voters]
-    voted = set(Vote.objects.filter(election=election, voter_id__in=ids).values_list('voter_id', flat=True))
-    waiting = {c.voter_id: c for c in StationCheckin.objects.filter(election=election, voter_id__in=ids, status='waiting')}
+    voted = set(Vote.objects.filter(election=election, voter_id__in=ids, round=election.current_round).values_list('voter_id', flat=True))
+    waiting = {c.voter_id: c for c in StationCheckin.objects.filter(election=election, voter_id__in=ids, status='waiting', round=election.current_round)}
     return Response({'results': [{
         'id': v.id, 'identifier': v.identifier, 'name': v.name,
         'state': 'voted' if v.id in voted else ('waiting' if v.id in waiting else 'ok'),
@@ -113,13 +114,13 @@ def station_checkin(request):
     voter = roll_voters(election).filter(id=request.data.get('voter_id')).first() if str(request.data.get('voter_id', '')).isdigit() else None
     if voter is None or not voter_can_vote(election, voter):
         return Response({'detail': "Cet électeur ne figure pas sur la liste électorale."}, status=status.HTTP_404_NOT_FOUND)
-    if Vote.objects.filter(election=election, voter=voter).exists():
-        return Response({'detail': 'Cet électeur a déjà voté.'}, status=status.HTTP_409_CONFLICT)
-    existing = StationCheckin.objects.filter(election=election, voter=voter, status='waiting').first()
+    if Vote.objects.filter(election=election, voter=voter, round=election.current_round).exists():
+        return Response({'detail': 'Cet électeur a déjà voté à ce tour.'}, status=status.HTTP_409_CONFLICT)
+    existing = StationCheckin.objects.filter(election=election, voter=voter, status='waiting', round=election.current_round).first()
     if existing and existing.station_id != account.id:
         return Response({'detail': f"Cet électeur est déjà pointé au poste « {existing.station.name} »."}, status=status.HTTP_409_CONFLICT)
     if existing is None:
-        existing = StationCheckin.objects.create(election=election, station=account, voter=voter, assisted=bool(request.data.get('assisted')))
+        existing = StationCheckin.objects.create(election=election, station=account, voter=voter, round=election.current_round, assisted=bool(request.data.get('assisted')))
         AuditLog.objects.create(action='station_checkin', actor=voter.identifier, detail={'election_id': election.id, 'station': account.name, 'assisted': existing.assisted})
     return Response({'checkin_id': existing.id, 'voter': {'id': voter.id, 'identifier': voter.identifier, 'name': voter.name}}, status=status.HTTP_201_CREATED)
 
@@ -140,7 +141,7 @@ def station_cast(request):
     """Vote de l'électeur pointé, sur l'appareil du poste."""
     account = get_field_account(request, 'station')
     election = account.election
-    checkin = get_object_or_404(StationCheckin.objects.select_related('voter'), id=request.data.get('checkin_id'), station=account, status='waiting')
+    checkin = get_object_or_404(StationCheckin.objects.select_related('voter'), id=request.data.get('checkin_id'), station=account, status='waiting', round=election.current_round)
     if not election_window_is_open(election):
         return Response({'detail': 'Le vote est fermé.'}, status=status.HTTP_400_BAD_REQUEST)
     if not voter_can_vote(election, checkin.voter):
@@ -148,7 +149,7 @@ def station_cast(request):
     candidate_id = request.data.get('candidate_id')
     candidate = None
     if candidate_id not in (None, '', 'null'):
-        candidate = election.candidates.filter(id=candidate_id).first() if str(candidate_id).isdigit() else None
+        candidate = active_candidates(election).filter(id=candidate_id).first() if str(candidate_id).isdigit() else None
         if candidate is None:
             return Response({'detail': 'Candidat invalide.'}, status=status.HTTP_400_BAD_REQUEST)
     try:
@@ -180,10 +181,11 @@ def station_bundle(request):
     roll = roll_voters(election)
     if roll.count() > MAX_OFFLINE_ROLL:
         return Response({'detail': f"La liste électorale dépasse {MAX_OFFLINE_ROLL} électeurs : le mode hors ligne n'est pas disponible."}, status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
-    voted = set(Vote.objects.filter(election=election).values_list('voter_id', flat=True))
-    candidates = CandidateSerializer(election.candidates.order_by('number', 'id'), many=True, context={'request': request}).data
+    voted = set(Vote.objects.filter(election=election, round=election.current_round).values_list('voter_id', flat=True))
+    candidates = CandidateSerializer(active_candidates(election).order_by('number', 'id'), many=True, context={'request': request}).data
     return Response({
         **station_summary(account),
+        'round': election.current_round,
         'generated_at': timezone.now(),
         'public_key': ensure_station_keys(election),
         'candidates': [{'id': c['id'], 'number': c['number'], 'name': c['name'], 'position': c['position'], 'photo': c['photo']} for c in candidates],
@@ -214,11 +216,21 @@ def station_sync(request):
         return Response({'detail': f'Envoyez au plus {SYNC_BATCH} éléments par lot.'}, status=status.HTTP_400_BAD_REQUEST)
 
     now = timezone.now()
-    lower = (election.start - WINDOW_TOLERANCE) if election.start else None
-    upper = ((election.end or now) + WINDOW_TOLERANCE)
+    current = election.current_round or 1
 
-    def in_window(moment):
-        return moment is not None and (lower is None or moment >= lower) and moment <= min(upper, now + WINDOW_TOLERANCE)
+    def item_round(item):
+        """Tour de l'élément (par défaut le tour en cours) ; None si invalide."""
+        try:
+            r = int(item.get('round') or current)
+        except (TypeError, ValueError):
+            return None
+        return r if 1 <= r <= current else None
+
+    def in_window(moment, r):
+        start, end = round_window(election, r)
+        lower = (start - WINDOW_TOLERANCE) if start else None
+        upper = min(((end or now) + WINDOW_TOLERANCE), now + WINDOW_TOLERANCE)
+        return moment is not None and (lower is None or moment >= lower) and moment <= upper
 
     out = {'checkins': {'accepted': [], 'rejected': []}, 'ballots': {'accepted': [], 'rejected': []}}
 
@@ -230,13 +242,14 @@ def station_sync(request):
         if StationCheckin.objects.filter(uid=uid).exists():
             out['checkins']['accepted'].append(str(uid))  # déjà reçu (renvoi après coupure) : on confirme
             continue
+        r = item_round(item)
         at = parse_datetime(str(item.get('at') or ''))
         voter = roll_voters(election).filter(id=item.get('voter_id')).first() if str(item.get('voter_id', '')).isdigit() else None
-        if not in_window(at):
+        if r is None or not in_window(at, r):
             reason = 'hors_periode'
         elif voter is None or not voter_can_vote(election, voter):
             reason = 'hors_liste'
-        elif Vote.objects.filter(election=election, voter=voter).exists():
+        elif Vote.objects.filter(election=election, voter=voter, round=r).exists():
             reason = 'deja_vote'
         else:
             reason = None
@@ -245,29 +258,32 @@ def station_sync(request):
             continue
         try:
             with transaction.atomic():
-                Vote.objects.create(election=election, voter=voter, timestamp=at, channel='offline', station=account)
-                StationCheckin.objects.create(election=election, station=account, voter=voter, status='voted', assisted=bool(item.get('assisted')), created_at=at, uid=uid)
-                AuditLog.objects.create(action='vote_cast', actor=voter.identifier, detail={'election_id': election.id, 'station': account.name, 'offline': True})
+                Vote.objects.create(election=election, voter=voter, timestamp=at, channel='offline', station=account, round=r)
+                StationCheckin.objects.create(election=election, station=account, voter=voter, status='voted', assisted=bool(item.get('assisted')), created_at=at, uid=uid, round=r)
+                AuditLog.objects.create(action='vote_cast', actor=voter.identifier, detail={'election_id': election.id, 'round': r, 'station': account.name, 'offline': True})
             out['checkins']['accepted'].append(str(uid))
         except IntegrityError:
             out['checkins']['rejected'].append({'uid': str(uid), 'voter_id': item.get('voter_id'), 'reason': 'deja_vote'})
 
-    allowance = Vote.objects.filter(station=account, channel='offline').count() - account.offline_ballots_accepted
+    by_round = dict(account.offline_ballots_by_round or {})
     for item in ballots:
         uid = _parse_uid(item.get('uid') if isinstance(item, dict) else None)
-        if uid is None:
+        r = item_round(item) if isinstance(item, dict) else None
+        if uid is None or r is None:
             out['ballots']['rejected'].append({'uid': None, 'reason': 'invalide'})
             continue
         if Ballot.objects.filter(client_uid=uid).exists():
             out['ballots']['accepted'].append(str(uid))
             continue
+        # bulletins acceptés pour CE tour <= pointages hors ligne acceptés pour CE tour (anti-bourrage)
+        allowance = Vote.objects.filter(station=account, channel='offline', round=r).count() - int(by_round.get(str(r), 0))
         if allowance <= 0:
             out['ballots']['rejected'].append({'uid': str(uid), 'reason': 'excedent'})
             continue
         try:
             content = decrypt_ballot(election, item.get('ct'))
             candidate_id = content.get('c')
-            candidate = election.candidates.filter(id=candidate_id).first() if candidate_id is not None else None
+            candidate = active_candidates(election, r).filter(id=candidate_id).first() if candidate_id is not None else None
             if candidate_id is not None and candidate is None:
                 raise ValueError('candidat inconnu')
         except ValueError:
@@ -275,14 +291,15 @@ def station_sync(request):
             continue
         hour = parse_datetime(str(item.get('hour') or '')) or now
         try:
-            Ballot.objects.create(election=election, candidate=candidate, cast_hour=hour.replace(minute=0, second=0, microsecond=0), client_uid=uid)
+            Ballot.objects.create(election=election, candidate=candidate, cast_hour=hour.replace(minute=0, second=0, microsecond=0), client_uid=uid, round=r)
         except IntegrityError:
             out['ballots']['accepted'].append(str(uid))
             continue
-        allowance -= 1
+        by_round[str(r)] = int(by_round.get(str(r), 0)) + 1
         account.offline_ballots_accepted += 1
         out['ballots']['accepted'].append(str(uid))
-    account.save(update_fields=['offline_ballots_accepted'])
+    account.offline_ballots_by_round = by_round
+    account.save(update_fields=['offline_ballots_accepted', 'offline_ballots_by_round'])
     account.last_seen = now
     account.save(update_fields=['last_seen'])
     AuditLog.objects.create(action='station_sync', actor=account.name, detail={

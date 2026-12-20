@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from elections_app.auth import IsVoter, get_voter, issue_token
+from elections_app.rounds import candidate_active
 from elections_app.voting import record_vote, voter_can_vote
 from elections_app.codes import (
     code_matches, lock_remaining_minutes, parse_receipt_reference, receipt_reference,
@@ -171,6 +172,8 @@ class VoteViewSet(viewsets.ViewSet):
                 candidate = get_object_or_404(Candidate, id=int(candidate_id), election=election)
             except (TypeError, ValueError):
                 return Response({'detail': 'Invalid candidate_id.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not candidate_active(candidate, election.current_round):
+                return Response({'detail': "Ce candidat n'est pas en lice à ce tour."}, status=status.HTTP_400_BAD_REQUEST)
 
         try:
             now = record_vote(election, voter, candidate)
@@ -197,7 +200,7 @@ class VoteViewSet(viewsets.ViewSet):
             election = get_object_or_404(Election, id=int(election_id))
         except (TypeError, ValueError):
             return Response({'detail': 'Invalid election_id.'}, status=status.HTTP_400_BAD_REQUEST)
-        voted = Vote.objects.filter(election=election, voter=voter).exists()
+        voted = Vote.objects.filter(election=election, voter=voter, round=election.current_round).exists()
         return Response({'voted': voted}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'])
@@ -205,13 +208,19 @@ class VoteViewSet(viewsets.ViewSet):
         """Attestation de participation de l'électeur connecté (jamais le choix exprimé)."""
         voter = get_voter(request)
         election_id = request.query_params.get('election_id')
+        votes = Vote.objects.select_related('election__institution').filter(election_id=election_id if str(election_id).isdigit() else 0, voter=voter)
         try:
-            vote = Vote.objects.select_related('election__institution').get(election_id=int(election_id), voter=voter)
-        except (TypeError, ValueError, Vote.DoesNotExist):
+            wanted = int(request.query_params.get('round'))
+        except (TypeError, ValueError):
+            wanted = None
+        # tour demandé, sinon le plus récent
+        vote = (votes.filter(round=wanted) if wanted else votes).order_by('-round').first()
+        if vote is None:
             return Response({'detail': "Aucun vote enregistré pour cette élection."}, status=status.HTTP_404_NOT_FOUND)
         return Response({
             'reference': receipt_reference(vote.election_id, voter.id, vote.timestamp),
             'election_title': vote.election.title,
+            'round': vote.round,
             'institution': vote.election.institution.name,
             'voter_name': voter.name,
             'voter_identifier': voter.identifier,
@@ -227,14 +236,14 @@ def verify_receipt(request):
     if not parsed:
         return Response({'valid': False}, status=status.HTTP_200_OK)
     election_id, voter_id, tag = parsed
-    vote = Vote.objects.select_related('election__institution').filter(election_id=election_id, voter_id=voter_id).first()
+    # un électeur peut avoir voté à plusieurs tours : on cherche le vote dont la référence correspond
+    vote = next((v for v in Vote.objects.select_related('election__institution').filter(election_id=election_id, voter_id=voter_id)
+                 if secrets.compare_digest(receipt_reference(election_id, voter_id, v.timestamp).rsplit('-', 1)[1], tag)), None)
     if not vote:
-        return Response({'valid': False}, status=status.HTTP_200_OK)
-    expected = receipt_reference(election_id, voter_id, vote.timestamp).rsplit('-', 1)[1]
-    if not secrets.compare_digest(expected, tag):
         return Response({'valid': False}, status=status.HTTP_200_OK)
     return Response({
         'valid': True,
+        'round': vote.round,
         'election_title': vote.election.title,
         'institution': vote.election.institution.name,
         'voted_at': vote.timestamp,

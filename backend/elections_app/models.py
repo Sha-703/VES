@@ -88,6 +88,8 @@ class Election(models.Model):
     # ---- Postes hors ligne : les bulletins sont chiffrés sur l'appareil avec la clé publique ; la clé privée (elle-même
     # chiffrée avec la SECRET_KEY du serveur) ne sert qu'à la synchronisation.
     station_public_key = models.TextField(blank=True)
+    # Fenêtres de vote des tours déjà terminés : {"1": {"start": iso, "end": iso}} (start/end = fenêtre du tour en cours)
+    rounds_history = models.JSONField(default=dict, blank=True)
     station_private_key = models.TextField(blank=True)
 
     def save(self, *args, **kwargs):
@@ -115,6 +117,8 @@ class Candidate(models.Model):
     position = models.CharField(max_length=100, blank=True)  # ex : "Président de classe"
     # Numéro du candidat (affiché sur l'écran de vote, les affiches et les résultats : le même numéro que sur le bulletin papier)
     number = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Dernier tour auquel le candidat a participé (None = toujours en lice). Non qualifié au 2e tour => 1.
+    out_after_round = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -196,12 +200,13 @@ class Vote(models.Model):
     election = models.ForeignKey(Election, null=True, blank=True, on_delete=models.SET_NULL, related_name='votes')
     voter = models.ForeignKey(Voter, on_delete=models.CASCADE, related_name='votes')
     timestamp = models.DateTimeField(default=timezone.now)
+    round = models.PositiveSmallIntegerField(default=1)
     # Canal du vote : online (téléphone/ordinateur de l'électeur) | station (poste de vote assisté) | offline (poste hors ligne synchronisé)
     channel = models.CharField(max_length=10, default='online')
     station = models.ForeignKey('FieldAccount', null=True, blank=True, on_delete=models.SET_NULL, related_name='votes')
 
     class Meta:
-        unique_together = ('election', 'voter')  # garantir un seul vote par électeur et par élection
+        unique_together = ('election', 'voter', 'round')  # un seul vote par électeur, par élection ET par tour
 
     def __str__(self):
         if self.election:
@@ -221,6 +226,7 @@ class Ballot(models.Model):
     # NULL = vote nul / blanc
     candidate = models.ForeignKey(Candidate, null=True, blank=True, on_delete=models.SET_NULL, related_name='ballots')
     cast_hour = models.DateTimeField()
+    round = models.PositiveSmallIntegerField(default=1)
     # Identifiant aléatoire généré par l'appareil hors ligne (idempotence de la synchronisation ; sans lien avec l'électeur)
     client_uid = models.UUIDField(null=True, blank=True, unique=True)
 
@@ -246,7 +252,8 @@ class FieldAccount(models.Model):
     bureau = models.ForeignKey('PaperBureau', null=True, blank=True, on_delete=models.CASCADE, related_name='operators')
     slot = models.PositiveSmallIntegerField(null=True, blank=True)
     # Bulletins hors ligne déjà acceptés : ne peut jamais dépasser le nombre de votes hors ligne pointés (anti-bourrage)
-    offline_ballots_accepted = models.PositiveIntegerField(default=0)
+    offline_ballots_accepted = models.PositiveIntegerField(default=0)  # total (historique)
+    offline_ballots_by_round = models.JSONField(default=dict, blank=True)  # {"1": n, "2": m}
 
     def __str__(self):
         return f"{self.get_kind_display()} « {self.name} » ({self.election_id})"
@@ -264,10 +271,11 @@ class PaperBureau(models.Model):
     name = models.CharField(max_length=100)
     status = models.CharField(max_length=10, default='open', choices=[('open', 'En cours de saisie'), ('conflict', 'Divergence'), ('validated', 'Validé')])
     conflict_note = models.CharField(max_length=300, blank=True)
+    round = models.PositiveSmallIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = ('election', 'name')
+        unique_together = ('election', 'name', 'round')
 
     def __str__(self):
         return f"Bureau papier « {self.name} » ({self.status})"
@@ -315,6 +323,7 @@ class StationCheckin(models.Model):
     status = models.CharField(max_length=10, default='waiting', choices=[('waiting', 'En attente'), ('voted', 'A voté'), ('cancelled', 'Annulé')])
     assisted = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
+    round = models.PositiveSmallIntegerField(default=1)
     uid = models.UUIDField(null=True, blank=True, unique=True)  # généré par l'appareil hors ligne (idempotence)
 
     def __str__(self):

@@ -11,10 +11,12 @@ from django.contrib.auth.models import User
 from django.conf import settings
 
 from elections_app.models import Election, Candidate, Vote, Voter, Institution, AuditLog
-from elections_app.models import VoterImportFile
+from elections_app.models import Ballot, PaperBureau, PaperResultLine, VoterImportFile
+from elections_app.utils import election_window_is_open
 from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
 from elections_app.tally import full_tally
 from elections_app.registration import roll_voters
+from elections_app.rounds import active_candidates, candidate_active, requested_round, round_window
 from elections_app.lock import ElectionLocked, election_is_locked, same_moment
 from elections_app.institution.voter_codes import VoterCodesMixin
 from elections_app.institution.election_reports import ElectionReportsMixin
@@ -26,7 +28,7 @@ from elections_app.institution.serializers import (
     InstitutionSerializer, InstitutionRegisterSerializer,
     VoterImportFileSerializer,
 )
-from django.db.models import Count, Prefetch, Q, Sum
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncMinute, TruncHour
 from django.core.mail import send_mail
@@ -460,6 +462,21 @@ class InstitutionViewSet(viewsets.ModelViewSet):
         return Response({'total_voters': total_voters, 'eligible_voters': eligible_voters, 'last_import': last_import_detail}, status=status.HTTP_200_OK)
 
 
+def _ballots_subquery(round_number):
+    """Nombre de bulletins électroniques d'un candidat à un tour (sous-requête : pas de jointures multipliées)."""
+    return Coalesce(Subquery(
+        Ballot.objects.filter(candidate=OuterRef('pk'), round=round_number).values('candidate').annotate(n=Count('pk')).values('n')[:1],
+        output_field=IntegerField()), 0)
+
+
+def _paper_subquery(round_number):
+    """Voix papier VALIDÉES d'un candidat à un tour."""
+    return Coalesce(Subquery(
+        PaperResultLine.objects.filter(candidate=OuterRef('pk'), result__bureau__status='validated', result__bureau__round=round_number)
+        .values('candidate').annotate(n=Sum('votes')).values('n')[:1],
+        output_field=IntegerField()), 0)
+
+
 class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrationMixin, ElectionReportsMixin, viewsets.ModelViewSet):
     """ViewSet for Elections (institution can CRUD, voter can list)."""
     queryset = Election.objects.all()
@@ -519,8 +536,7 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
             # Voix par candidat calculées en une seule requête pour tout le tableau de bord
             return Election.objects.filter(institution=institution).prefetch_related(
                 Prefetch('candidates', queryset=Candidate.objects.annotate(
-                    _ballot_count=Count('ballots', distinct=True),
-                    _paper_count=Coalesce(Sum('paper_lines__votes', filter=Q(paper_lines__result__bureau__status='validated')), 0),
+                    _b1=_ballots_subquery(1), _b2=_ballots_subquery(2), _p1=_paper_subquery(1), _p2=_paper_subquery(2),
                 ))
             )
 
@@ -623,135 +639,87 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
 
     @action(detail=True, methods=['post'])
     def advance_to_round2(self, request, pk=None):
+        """Ouvre le second tour DANS LA MÊME ÉLECTION : mêmes électeurs, mêmes postes et bureaux (à recréer pour le tour 2).
+
+        - le tour 1 doit être terminé et tous ses bureaux papier validés ;
+        - seuls les candidats qualifiés restent en lice (les autres gardent leur numéro mais n'apparaissent plus) ;
+        - chaque électeur peut voter à nouveau (un vote par tour) ;
+        - les résultats du tour 1 restent consultables, séparés de ceux du tour 2.
+        """
         election = self.get_object()
+        self._require_owner(request, election)
         if election.scrutin_type != 'majoritaire_2tours':
-            return Response({'detail': 'Election not configured for two-round majoritarian.'}, status=status.HTTP_400_BAD_REQUEST)
-        # Optionnel : accepter start/end/title et open_immediately pour créer un bulletin du second tour
-        start_raw = request.data.get('start')
-        end_raw = request.data.get('end')
-        title = request.data.get('title') or f"Second tour - {election.title}"
-        open_immediately = bool(request.data.get('open_immediately'))
-        # Nouveau comportement optionnel : créer une nouvelle Election pour le second tour avec seulement les candidats qualifiés
-        create_new = bool(request.data.get('create_new_election'))
-        qualified_ids = request.data.get('qualified_candidate_ids') or None
+            return Response({'detail': "Cette élection est à un seul tour."}, status=status.HTTP_400_BAD_REQUEST)
+        if election.current_round != 1:
+            return Response({'detail': 'Le second tour est déjà ouvert.'}, status=status.HTTP_409_CONFLICT)
+        if election_window_is_open(election):
+            return Response({'detail': "Le premier tour est encore ouvert : fermez-le avant de passer au second tour."}, status=status.HTTP_409_CONFLICT)
 
-        # Parser les dates
-        start_dt = None
-        end_dt = None
-        try:
-            if start_raw:
-                start_dt = parse_datetime(start_raw)
-                if start_dt is not None and timezone.is_naive(start_dt):
-                    start_dt = timezone.make_aware(start_dt, timezone.get_current_timezone())
-            if end_raw:
-                end_dt = parse_datetime(end_raw)
-                if end_dt is not None and timezone.is_naive(end_dt):
-                    end_dt = timezone.make_aware(end_dt, timezone.get_current_timezone())
-        except Exception:
-            start_dt = None
-            end_dt = None
+        now = timezone.now()
+        start = parse_datetime(str(request.data.get('start') or '')) or now
+        end = parse_datetime(str(request.data.get('end') or ''))
+        if end is None:
+            return Response({'detail': 'Indiquez la date et l\'heure de fin du second tour.'}, status=status.HTTP_400_BAD_REQUEST)
+        if timezone.is_naive(start):
+            start = timezone.make_aware(start)
+        if timezone.is_naive(end):
+            end = timezone.make_aware(end)
+        if end <= start or end <= now:
+            return Response({'detail': 'La fin du second tour doit être postérieure à son début et à maintenant.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Pour les élections à deux tours, on ne crée plus d'objet Ballot séparé.
-        # Optionnel : créer un nouvel objet Election pour le second tour avec uniquement les candidats qualifiés
-        if create_new:
+        pending = PaperBureau.objects.filter(election=election, round=1).exclude(status='validated').count()
+        if pending:
+            return Response({'detail': f"{pending} bureau(x) papier du premier tour ne sont pas encore validés : validez-les ou arbitrez-les d'abord."}, status=status.HTTP_409_CONFLICT)
+
+        by_candidate, nul, total, _detail = full_tally(election, 1)
+        if total == 0:
+            return Response({'detail': "Aucun bulletin au premier tour : il n'y a rien à départager."}, status=status.HTTP_409_CONFLICT)
+        candidates = list(active_candidates(election, 1))
+        ranked = sorted(candidates, key=lambda c: by_candidate.get(c.id, 0), reverse=True)
+        force = bool(request.data.get('force'))
+        reason = str(request.data.get('reason') or '').strip()
+        majority = float(election.majority_threshold or 50)
+        leader_pct = by_candidate.get(ranked[0].id, 0) / total * 100 if ranked else 0
+        if leader_pct >= majority and not force:
+            return Response({'detail': f"{ranked[0].name} a déjà obtenu {leader_pct:.1f} % des bulletins (seuil {majority:g} %) : pas de second tour nécessaire.",
+                             'first_round_elected': True}, status=status.HTTP_409_CONFLICT)
+        if force and len(reason) < 5:
+            return Response({'detail': "Pour ouvrir un second tour malgré une majorité, indiquez un motif (au moins 5 caractères)."}, status=status.HTTP_400_BAD_REQUEST)
+
+        explicit = request.data.get('qualified_candidate_ids')
+        if explicit:
             try:
-                import logging
-                logger = logging.getLogger(__name__)
+                qualified_ids = [int(x) for x in explicit]
+            except (TypeError, ValueError):
+                return Response({'detail': 'Liste de qualifiés invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+            valid = {c.id for c in candidates}
+            if len(set(qualified_ids)) != len(qualified_ids) or not set(qualified_ids) <= valid or len(qualified_ids) < 2:
+                return Response({'detail': 'Choisissez au moins deux candidats du premier tour (sans doublon).'}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            if len(ranked) > 2 and by_candidate.get(ranked[1].id, 0) == by_candidate.get(ranked[2].id, 0):
+                tied = [c.id for c in ranked if by_candidate.get(c.id, 0) == by_candidate.get(ranked[1].id, 0)]
+                return Response({'detail': "Égalité pour la deuxième place : choisissez vous-même les candidats qualifiés.", 'tie': tied}, status=status.HTTP_409_CONFLICT)
+            qualified_ids = [c.id for c in ranked[:2]]
+        if len(qualified_ids) < 2:
+            return Response({'detail': "Il faut au moins deux candidats pour un second tour."}, status=status.HTTP_400_BAD_REQUEST)
 
-                new_election = Election.objects.create(
-                    institution=election.institution,
-                    title=title,
-                    description=election.description,
-                    scrutin_type=election.scrutin_type,
-                    majority_threshold=election.majority_threshold,
-                    advance_threshold=election.advance_threshold,
-                    start=start_dt,
-                    end=end_dt,
-                    current_round=2,
-                )
-                # Copier les candidats qualifiés
-                if qualified_ids:
-                    # Copier les candidats par id ; dupliquer les fichiers photo pour éviter les références partagées
-                    from django.core.files.base import ContentFile
-                    from django.core.files.storage import default_storage
-                    import os
-                    import uuid
-
-                    # Convertir les ids reçus en int de façon défensive
-                    try:
-                        if isinstance(qualified_ids, (list, tuple)):
-                            qids = [int(x) for x in qualified_ids]
-                        else:
-                            qids = [int(qualified_ids)]
-                    except Exception:
-                        qids = []
-
-                    for cid in qids:
-                        try:
-                            c = Candidate.objects.get(id=cid, election=election)
-                            new_c = Candidate.objects.create(
-                                election=new_election,
-                                name=c.name,
-                                bio=c.bio,
-                                position=c.position,
-                            )
-                            # Dupliquer le fichier photo si présent
-                            if getattr(c, 'photo', None) and getattr(c.photo, 'name', None):
-                                try:
-                                    src_name = c.photo.name
-                                    with default_storage.open(src_name, 'rb') as fh:
-                                        data = fh.read()
-                                    base = os.path.basename(src_name)
-                                    new_name = f"candidates/{new_election.id}_{uuid.uuid4().hex}_{base}"
-                                    new_c.photo.save(new_name, ContentFile(data))
-                                except Exception as e:
-                                    logger.exception('Failed to copy candidate photo %s: %s', getattr(c.photo, 'name', None), str(e))
-                                    # si la copie échoue, ignorer la photo mais garder le candidat
-                                    pass
-                        except Candidate.DoesNotExist:
-                            logger.warning('Qualified candidate id %s not found for election %s', cid, election.id)
-                            continue
-                        except Exception as e:
-                            logger.exception('Error copying candidate id %s: %s', cid, str(e))
-                            continue
-                else:
-                    # Si aucun id qualifié n'est fourni, prendre par défaut les 2 premiers par nombre de voix
-                    by_candidate, _nul, _total, _detail = full_tally(election)
-                    ranked = sorted(election.candidates.all(), key=lambda c: by_candidate.get(c.id, 0), reverse=True)
-                    for c in ranked[:2]:
-                        Candidate.objects.create(
-                            election=new_election,
-                            name=c.name,
-                            bio=c.bio,
-                            position=c.position,
-                            photo=c.photo,
-                        )
-
-                AuditLog.objects.create(action='advance_to_round2', actor=request.user.username, detail={'election_id': election.id, 'new_election_id': new_election.id})
-                return Response({'status': 'created', 'new_election_id': new_election.id}, status=status.HTTP_201_CREATED)
-            except Exception as e:
-                import logging, traceback
-                logger = logging.getLogger(__name__)
-                tb = traceback.format_exc()
-                logger.error('Exception creating second-round election: %s\n%s', str(e), tb)
-                # Return a helpful error message to the frontend (avoid leaking sensitive internals)
-                return Response({'detail': 'Error creating second-round election.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-        # Update the existing election for round 2
-        if start_dt is not None:
-            election.start = start_dt
-        if end_dt is not None:
-            election.end = end_dt
-
-        election.current_round = 2
-        election.save()
-        AuditLog.objects.create(action='advance_to_round2', actor=request.user.username, detail={'election_id': election.id})
-        resp = {'status': 'advanced', 'current_round': election.current_round}
-        return Response(resp, status=status.HTTP_200_OK)
+        with transaction.atomic():
+            history = dict(election.rounds_history or {})
+            history['1'] = {'start': election.start.isoformat() if election.start else None, 'end': election.end.isoformat() if election.end else None}
+            Candidate.objects.filter(election=election, out_after_round__isnull=True).exclude(id__in=qualified_ids).update(out_after_round=1)
+            election.rounds_history = history
+            election.current_round = 2
+            election.start, election.end, election.closed = start, end, False
+            election.save()
+            AuditLog.objects.create(action='advance_to_round2', actor=request.user.username,
+                                    detail={'election_id': election.id, 'qualified': qualified_ids, 'forced': force, 'reason': reason})
+        election = Election.objects.get(id=election.id)
+        return Response(ElectionSerializer(election, context={'request': request}).data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def finalize_winner(self, request, pk=None):
         election = self.get_object()
+        self._require_owner(request, election)
         candidate_id = request.data.get('candidate_id')
         if not candidate_id:
             return Response({'detail': 'candidate_id required.'}, status=status.HTTP_400_BAD_REQUEST)
@@ -759,6 +727,8 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
             candidate = Candidate.objects.get(id=candidate_id, election=election)
         except Candidate.DoesNotExist:
             return Response({'detail': 'Candidate not found for this election.'}, status=status.HTTP_404_NOT_FOUND)
+        if not candidate_active(candidate, election.current_round):
+            return Response({'detail': "Ce candidat n'est pas en lice au tour en cours : il ne peut pas être proclamé."}, status=status.HTTP_400_BAD_REQUEST)
         election.finalized_winner = candidate
         election.save()
         AuditLog.objects.create(action='finalize_winner', actor=request.user.username, detail={'election_id': election.id, 'winner_id': candidate.id})
@@ -812,30 +782,32 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
 
     @action(detail=True, methods=['get'])
     def results(self, request, pk=None):
-        """Agrège les résultats de l'élection à partir des bulletins anonymes (une seule requête SQL)."""
+        """Résultats d'UN tour (paramètre `round`, par défaut le tour en cours), une seule requête SQL pour les bulletins."""
         election = self.get_object()
         self._require_owner(request, election)
-        # bulletins électroniques (en ligne + postes) + bureaux papier validés
-        by_candidate, nul_count, total_votes, detail = full_tally(election)
+        r = requested_round(election, request.query_params.get('round'))
+        # bulletins électroniques (en ligne + postes) + bureaux papier validés de ce tour
+        by_candidate, nul_count, total_votes, detail = full_tally(election, r)
         paper = detail['paper']
 
         def pct(n):
             return round((n / total_votes) * 100, 2) if total_votes > 0 else 0.0
 
         counts = []
-        for candidate in election.candidates.all():
+        for candidate in active_candidates(election, r).order_by('number', 'id'):
             vcount = by_candidate.get(candidate.id, 0)
             counts.append({'candidate_id': candidate.id, 'number': candidate.number, 'candidate_name': candidate.name, 'votes': vcount, 'percent': pct(vcount),
                            'online_votes': detail['online_by'].get(candidate.id, 0), 'paper_votes': paper['by_candidate'].get(candidate.id, 0)})
-        # placeholder 'Vote nul'
         counts.append({'candidate_id': None, 'candidate_name': 'Vote nul', 'votes': nul_count, 'percent': pct(nul_count),
                        'online_votes': detail['online_nul'], 'paper_votes': paper['nul']})
 
-        # Participation : électeurs éligibles de l'institution et électeurs ayant déjà émargé
         eligible_voters = roll_voters(election).count()
-        # votants = émargements électroniques + bulletins des bureaux papier validés
-        voted_voters = Vote.objects.filter(election=election).count() + paper['ballots']
+        voted_voters = Vote.objects.filter(election=election, round=r).count() + paper['ballots']
         winner = election.finalized_winner
+        windows = []
+        for n in range(1, (election.current_round or 1) + 1):
+            start, end = round_window(election, n)
+            windows.append({'round': n, 'start': start, 'end': end})
 
         response = {
             'election_id': election.id,
@@ -843,47 +815,57 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
             'scrutin_type': election.scrutin_type,
             'majority_threshold': float(election.majority_threshold) if election.majority_threshold is not None else 50.0,
             'advance_threshold': float(election.advance_threshold) if election.advance_threshold is not None else 0.0,
+            'round': r,
             'current_round': election.current_round,
+            'rounds': windows,
             'finalized_winner': {'id': winner.id, 'name': winner.name} if winner else None,
             'total_votes': total_votes,
             'eligible_voters': eligible_voters,
             'voted_voters': voted_voters,
             'participation_rate': round((voted_voters / eligible_voters) * 100, 2) if eligible_voters else 0,
             'candidates': counts,
-            # Tant que des bureaux papier ne sont pas validés, le résultat est provisoire
+            # Tant que des bureaux papier du tour ne sont pas validés, le résultat est provisoire
             'paper': {'bureaus_total': paper['bureaus_total'], 'bureaus_validated': paper['bureaus_validated'], 'ballots': paper['ballots']},
             'provisional': paper['bureaus_validated'] < paper['bureaus_total'],
         }
+        ranked = sorted([c for c in counts if c['candidate_id'] is not None], key=lambda x: x['votes'], reverse=True)
 
-        # Vérification du gagnant pour un scrutin à un tour
         if election.scrutin_type == 'majoritaire_1tour':
-            sorted_c = sorted([c for c in counts if c['candidate_id'] is not None], key=lambda x: x['votes'], reverse=True)
-            if sorted_c:
-                response['status'] = 'single_round_result'
-                response['winner'] = sorted_c[0]
-            else:
-                response['status'] = 'no_votes'
+            response['status'] = 'single_round_result' if ranked else 'no_votes'
+            if ranked:
+                response['winner'] = ranked[0]
             return Response(response, status=status.HTTP_200_OK)
 
-        # Logique pour scrutin majoritaire à deux tours (agrégé)
-        if election.scrutin_type == 'majoritaire_2tours':
-            majority = float(election.majority_threshold or 50)
-            winners = [c for c in counts if c['candidate_id'] is not None and c['percent'] >= majority]
-            if winners:
-                response['status'] = 'first_round_elected'
-                response['winner'] = winners[0]
-                return Response(response, status=status.HTTP_200_OK)
+        # Scrutin majoritaire à deux tours
+        if r == 2:
+            if not total_votes:
+                response['status'] = 'no_votes'
+            else:
+                top = [c for c in ranked if c['votes'] == ranked[0]['votes']]
+                if len(top) > 1:
+                    response['status'] = 'tie'
+                    response['tied_candidates'] = top
+                else:
+                    response['status'] = 'second_round_result'
+                    response['winner'] = ranked[0]
+            return Response(response, status=status.HTTP_200_OK)
 
-            # Nouvelle logique : seuls les deux premiers candidats passent au second tour
-            sorted_by_votes = sorted([c for c in counts if c['candidate_id'] is not None], key=lambda x: x['votes'], reverse=True)
-            qualifiers = sorted_by_votes[:2]
-
+        majority = float(election.majority_threshold or 50)
+        elected = [c for c in ranked if c['percent'] >= majority]
+        if elected:
+            response['status'] = 'first_round_elected'
+            response['winner'] = elected[0]
+        elif election.current_round > 1:
+            # le second tour a eu lieu : on rappelle qui s'est qualifié
+            response['status'] = 'second_round_held'
+            response['qualified_candidates'] = [c for c in ranked if candidate_active(Candidate.objects.get(id=c['candidate_id']), 2)]
+        else:
             response['status'] = 'second_round_required'
-            response['qualified_candidates'] = qualifiers
+            response['qualified_candidates'] = ranked[:2]
             response['election_current_round'] = election.current_round
             response['election_majority_threshold'] = election.majority_threshold
             response['election_advance_threshold'] = election.advance_threshold
-            return Response(response, status=status.HTTP_200_OK)
+        return Response(response, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['get'], url_path='timeline')
     def timeline(self, request, pk=None):
@@ -915,7 +897,7 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
         except Exception:
             return Response({'detail': 'Invalid start/end datetime format.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        qs = Vote.objects.filter(election=election)
+        qs = Vote.objects.filter(election=election, round=requested_round(election, request.query_params.get('round')))
         if start:
             qs = qs.filter(timestamp__gte=start)
         if end:

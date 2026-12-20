@@ -78,16 +78,16 @@ export async function locallyCheckedIn() {
 }
 
 /** Enregistre un pointage hors ligne (file n°1). */
-export async function addCheckin(voterId, assisted) {
-  const item = { uid: crypto.randomUUID(), voter_id: voterId, assisted: !!assisted, at: new Date().toISOString() };
+export async function addCheckin(voterId, assisted, round = 1) {
+  const item = { uid: crypto.randomUUID(), voter_id: voterId, assisted: !!assisted, at: new Date().toISOString(), round };
   await putItem('checkins', item);
   return item;
 }
 
 /** Enregistre un bulletin chiffré (file n°2, sans référence à l'électeur). `r` mélange l'ordre d'envoi. */
-export async function addBallot(publicKeyPem, candidateId) {
+export async function addBallot(publicKeyPem, candidateId, round = 1) {
   const hour = new Date(); hour.setMinutes(0, 0, 0);
-  const item = { uid: crypto.randomUUID(), ct: await encryptChoice(publicKeyPem, candidateId), hour: hour.toISOString(), r: Math.random() };
+  const item = { uid: crypto.randomUUID(), ct: await encryptChoice(publicKeyPem, candidateId), hour: hour.toISOString(), round, r: Math.random() };
   await putItem('ballots', item);
   return item;
 }

@@ -54,25 +54,28 @@ def election_audit_queryset(election):
     ).exclude(action='vote_cast')
 
 
-def integrity_digest(election, by_candidate, nul, total, voted, eligible):
-    """Empreinte SHA-256 des résultats ET du contenu des bulletins.
+def integrity_digest(election, rounds):
+    """Empreinte SHA-256 des résultats ET du contenu des bulletins, de TOUS les tours.
 
     Elle change si un seul bulletin est ajouté, retiré ou modifié après l'édition du PV.
+    `rounds` : liste de dicts {round, by_candidate, nul, total, voted, eligible}.
     """
-    ballots = sorted(
-        f'{b.candidate_id or 0}|{b.cast_hour.isoformat()}'
-        for b in Ballot.objects.filter(election=election).only('candidate_id', 'cast_hour')
-    )
     from elections_app.models import PaperResult
+    ballots = sorted(
+        f'{b.round}|{b.candidate_id or 0}|{b.cast_hour.isoformat()}'
+        for b in Ballot.objects.filter(election=election).only('round', 'candidate_id', 'cast_hour')
+    )
     paper_lines = []
     for r in PaperResult.objects.filter(bureau__election=election, bureau__status='validated').select_related('bureau').prefetch_related('lines'):
-        paper_lines.append(f"{r.bureau.name}|nul={r.null_votes}|sig={r.signatures}|pv={r.pv_number}|"
+        paper_lines.append(f"{r.bureau.round}|{r.bureau.name}|nul={r.null_votes}|sig={r.signatures}|pv={r.pv_number}|"
                            + ','.join(f'{l.candidate_id}:{l.votes}' for l in sorted(r.lines.all(), key=lambda l: l.candidate_id)))
     payload = {
         'election': election.id,
+        'rounds': [{
+            'round': rd['round'], 'counts': {str(k): v for k, v in sorted(rd['by_candidate'].items())},
+            'nul': rd['nul'], 'total': rd['total'], 'voted': rd['voted'], 'eligible': rd['eligible'],
+        } for rd in rounds],
         'paper': sha256('\n'.join(sorted(paper_lines)).encode()).hexdigest(),
-        'counts': {str(k): v for k, v in sorted(by_candidate.items())},
-        'nul': nul, 'total': total, 'voted': voted, 'eligible': eligible,
         'ballots': sha256('\n'.join(ballots).encode()).hexdigest(),
     }
     return sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -82,7 +85,7 @@ def _fmt(dt):
     return timezone.localtime(dt).strftime('%d/%m/%Y %H:%M') if dt else '—'
 
 
-def build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_open, digest, events, detail=None):
+def build_proces_verbal(election, rounds, is_open, digest, events):
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=1.8 * cm, bottomMargin=1.8 * cm,
                             title=f'Procès-verbal — {election.title}', author='VES')
@@ -107,63 +110,69 @@ def build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_
     story = [Paragraph('PROCÈS-VERBAL DE SCRUTIN', h1), Paragraph(election.institution.name, ParagraphStyle('c', parent=body, alignment=TA_CENTER, fontSize=12)), Spacer(1, 8)]
     story.append(Paragraph('PROCÈS-VERBAL PROVISOIRE — élection en cours' if is_open else 'PROCÈS-VERBAL FINAL', banner))
 
+    from elections_app.models import PaperBureau
+    from elections_app.rounds import active_candidates, round_window
+    multi = len(rounds) > 1
     scrutin = 'Majoritaire à deux tours' if election.scrutin_type == 'majoritaire_2tours' else 'Majoritaire à un tour'
     story.append(Paragraph('Élection', h2))
-    story.append(table([
-        ['Intitulé', Paragraph(election.title, body)], ['Type de scrutin', scrutin], ['Tour', str(election.current_round)],
-        ['Ouverture', _fmt(election.start)], ['Clôture', _fmt(election.end)], ['Document édité le', _fmt(timezone.now())],
-    ], [4.5 * cm, 12.5 * cm], header=False))
+    info = [['Intitulé', Paragraph(election.title, body)], ['Type de scrutin', scrutin], ['Tour en cours', str(election.current_round)]]
+    for rd in rounds:
+        start, end = round_window(election, rd['round'])
+        info.append([f"Tour {rd['round']}" if multi else 'Vote', f'du {_fmt(start)} au {_fmt(end)}'])
+    info.append(['Document édité le', _fmt(timezone.now())])
+    story.append(table(info, [4.5 * cm, 12.5 * cm], header=False))
 
-    story.append(Paragraph('Participation', h2))
-    rate = f'{voted / eligible * 100:.2f} %' if eligible else '—'
-    story.append(table([
-        ['Électeurs inscrits (éligibles)', str(eligible)], ['Votants (émargements)', str(voted)], ['Taux de participation', rate],
-        ['Abstentions', str(max(eligible - voted, 0))], ['Bulletins dans l\'urne', str(total)], ['Votes nuls / blancs', str(nul)],
-    ], [8.5 * cm, 8.5 * cm], header=False))
+    for rd in rounds:
+        r, by_candidate, nul, total, voted, eligible, detail = rd['round'], rd['by_candidate'], rd['nul'], rd['total'], rd['voted'], rd['eligible'], rd['detail']
+        suffix = f' — Tour {r}' if multi else ''
+        story.append(Paragraph(f'Participation{suffix}', h2))
+        rate = f'{voted / eligible * 100:.2f} %' if eligible else '—'
+        story.append(table([
+            ['Électeurs inscrits (éligibles)', str(eligible)], ['Votants (émargements)', str(voted)], ['Taux de participation', rate],
+            ['Abstentions', str(max(eligible - voted, 0))], ['Bulletins dans l\'urne', str(total)], ['Votes nuls / blancs', str(nul)],
+        ], [8.5 * cm, 8.5 * cm], header=False))
 
-    story.append(Paragraph('Résultats par candidat', h2))
-    paper = (detail or {}).get('paper')
-    has_paper = bool(paper and paper['bureaus_total'])
-    if has_paper:
-        rows = [['Candidat', 'Électronique', 'Papier', 'Total', '%']]
-    else:
-        rows = [['Candidat', 'Voix', '% des bulletins']]
-    for cand in election.candidates.order_by('number', 'id'):
-        n = by_candidate.get(cand.id, 0)
-        label = Paragraph((f'N° {cand.number} — ' if cand.number else '') + cand.name, body)
-        pct = f'{n / total * 100:.2f} %' if total else '0.00 %'
+        story.append(Paragraph(f'Résultats par candidat{suffix}', h2))
+        paper = detail.get('paper') if detail else None
+        has_paper = bool(paper and paper['bureaus_total'])
+        rows = [['Candidat', 'Électronique', 'Papier', 'Total', '%']] if has_paper else [['Candidat', 'Voix', '% des bulletins']]
+        for cand in active_candidates(election, r).order_by('number', 'id'):
+            n = by_candidate.get(cand.id, 0)
+            label = Paragraph((f'N° {cand.number} — ' if cand.number else '') + cand.name, body)
+            pct = f'{n / total * 100:.2f} %' if total else '0.00 %'
+            if has_paper:
+                rows.append([label, str(detail['online_by'].get(cand.id, 0)), str(paper['by_candidate'].get(cand.id, 0)), str(n), pct])
+            else:
+                rows.append([label, str(n), pct])
+        nul_pct = f'{nul / total * 100:.2f} %' if total else '0.00 %'
         if has_paper:
-            rows.append([label, str(detail['online_by'].get(cand.id, 0)), str(paper['by_candidate'].get(cand.id, 0)), str(n), pct])
+            rows.append(['Votes nuls / blancs', str(detail['online_nul']), str(paper['nul']), str(nul), nul_pct])
+            story.append(table(rows, [6.4 * cm, 2.6 * cm, 2.6 * cm, 2.6 * cm, 2.8 * cm]))
         else:
-            rows.append([label, str(n), pct])
-    nul_pct = f'{nul / total * 100:.2f} %' if total else '0.00 %'
-    if has_paper:
-        rows.append(['Votes nuls / blancs', str(detail['online_nul']), str(paper['nul']), str(nul), nul_pct])
-        story.append(table(rows, [6.4 * cm, 2.6 * cm, 2.6 * cm, 2.6 * cm, 2.8 * cm]))
-    else:
-        rows.append(['Votes nuls / blancs', str(nul), nul_pct])
-        story.append(table(rows, [9 * cm, 3.5 * cm, 4.5 * cm]))
-    if has_paper and paper['bureaus_validated'] < paper['bureaus_total']:
-        story.append(Spacer(1, 6))
-        story.append(Paragraph(f"<b>Résultats provisoires :</b> {paper['bureaus_validated']} bureau(x) papier validé(s) sur {paper['bureaus_total']}.", body))
+            rows.append(['Votes nuls / blancs', str(nul), nul_pct])
+            story.append(table(rows, [9 * cm, 3.5 * cm, 4.5 * cm]))
+        if has_paper and paper['bureaus_validated'] < paper['bureaus_total']:
+            story.append(Spacer(1, 6))
+            story.append(Paragraph(f"<b>Résultats provisoires :</b> {paper['bureaus_validated']} bureau(x) papier validé(s) sur {paper['bureaus_total']}.", body))
+
+        if has_paper:
+            story.append(Paragraph(f'Bureaux de vote papier{suffix}', h2))
+            brows = [['Bureau', 'Statut', 'Validation', 'Bulletins', 'Signatures', 'N° PV']]
+            bureaus = PaperBureau.objects.filter(election=election, round=r).order_by('id')
+            for b in bureaus:
+                res = getattr(b, 'result', None) if b.status == 'validated' else None
+                brows.append([Paragraph(b.name, body), {'validated': 'Validé', 'conflict': 'Divergence', 'open': 'En cours'}[b.status],
+                              ('Double saisie' if res and res.validated_by == 'double_entry' else ('Arbitrage organisateur' if res else '—')),
+                              str(res.null_votes + sum(l.votes for l in res.lines.all())) if res else '—',
+                              str(res.signatures) if res and res.signatures is not None else '—', res.pv_number if res and res.pv_number else '—'])
+            story.append(table(brows, [4.4 * cm, 2.3 * cm, 3.4 * cm, 2.2 * cm, 2.4 * cm, 2.3 * cm]))
+            for b in bureaus.filter(status='validated'):
+                if b.result.validated_by == 'organizer':
+                    story.append(Paragraph(f'Arbitrage « {b.name} » : {b.result.override_reason}', small))
+
     if election.finalized_winner and not is_open:
         story.append(Spacer(1, 8))
         story.append(Paragraph(f'<b>Candidat proclamé élu :</b> {election.finalized_winner.name}', body))
-
-    if has_paper:
-        from elections_app.models import PaperBureau
-        story.append(Paragraph('Bureaux de vote papier', h2))
-        brows = [['Bureau', 'Statut', 'Validation', 'Bulletins', 'Signatures', 'N° PV']]
-        for b in PaperBureau.objects.filter(election=election).order_by('id'):
-            res = getattr(b, 'result', None) if b.status == 'validated' else None
-            brows.append([Paragraph(b.name, body), {'validated': 'Validé', 'conflict': 'Divergence', 'open': 'En cours'}[b.status],
-                          ('Double saisie' if res and res.validated_by == 'double_entry' else ('Arbitrage organisateur' if res else '—')),
-                          str(res.null_votes + sum(l.votes for l in res.lines.all())) if res else '—',
-                          str(res.signatures) if res and res.signatures is not None else '—', res.pv_number if res and res.pv_number else '—'])
-        story.append(table(brows, [4.4 * cm, 2.3 * cm, 3.4 * cm, 2.2 * cm, 2.4 * cm, 2.3 * cm]))
-        arbitrated = [b for b in PaperBureau.objects.filter(election=election, status='validated') if b.result.validated_by == 'organizer']
-        for b in arbitrated:
-            story.append(Paragraph(f'Arbitrage « {b.name} » : {b.result.override_reason}', small))
 
     story.append(Paragraph("Journal des opérations (extrait)", h2))
     if events:

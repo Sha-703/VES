@@ -8,6 +8,7 @@ from elections_app.codes import hash_field_key
 from elections_app.institution.election_field import _new_key
 from elections_app.models import AuditLog, FieldAccount, PaperBureau, PaperEntry
 from elections_app.paper import entry_total, exceeds_electorate, normalize_entry, write_result
+from elections_app.rounds import requested_round
 
 MAX_BUREAUS = 200
 
@@ -16,7 +17,7 @@ def _bureau_row(bureau):
     entries = {e.slot: e for e in bureau.entries.all()}
     result = getattr(bureau, 'result', None) if bureau.status == 'validated' else None
     return {
-        'id': bureau.id, 'name': bureau.name, 'status': bureau.status, 'note': bureau.conflict_note,
+        'id': bureau.id, 'name': bureau.name, 'status': bureau.status, 'note': bureau.conflict_note, 'round': bureau.round,
         'entries': [{'slot': slot, 'entry_id': e.id, 'at': e.created_at, 'has_proof': bool(e.proof), 'total': entry_total(e.data),
                      'data': e.data} for slot, e in sorted(entries.items())],
         'operators': [{'slot': a.slot, 'name': a.name, 'active': a.active, 'last_seen': a.last_seen} for a in bureau.operators.order_by('slot')],
@@ -34,16 +35,18 @@ class ElectionPaperMixin:
         election = self.get_object()
         self._require_owner(request, election)
         if request.method == 'GET':
-            bureaus = PaperBureau.objects.filter(election=election).prefetch_related('entries', 'operators').order_by('id')
-            return Response({'bureaus': [_bureau_row(b) for b in bureaus]})
+            r = requested_round(election, request.query_params.get('round'))
+            bureaus = PaperBureau.objects.filter(election=election, round=r).prefetch_related('entries', 'operators').order_by('id')
+            return Response({'bureaus': [_bureau_row(b) for b in bureaus], 'round': r})
         name = str(request.data.get('name') or '').strip()[:100]
         if not name:
             return Response({'detail': 'Donnez un nom au bureau.'}, status=status.HTTP_400_BAD_REQUEST)
-        if PaperBureau.objects.filter(election=election).count() >= MAX_BUREAUS:
+        r = election.current_round or 1
+        if PaperBureau.objects.filter(election=election, round=r).count() >= MAX_BUREAUS:
             return Response({'detail': f'Maximum {MAX_BUREAUS} bureaux.'}, status=status.HTTP_400_BAD_REQUEST)
-        if PaperBureau.objects.filter(election=election, name__iexact=name).exists():
+        if PaperBureau.objects.filter(election=election, round=r, name__iexact=name).exists():
             return Response({'detail': 'Un bureau porte déjà ce nom.'}, status=status.HTTP_409_CONFLICT)
-        bureau = PaperBureau.objects.create(election=election, name=name)
+        bureau = PaperBureau.objects.create(election=election, name=name, round=r)
         keys = {}
         for slot in (1, 2):
             key = _new_key()
@@ -89,7 +92,7 @@ class ElectionPaperMixin:
         reason = str(request.data.get('reason') or '').strip()
         if len(reason) < 5:
             return Response({'detail': "Indiquez le motif de l'arbitrage (au moins 5 caractères)."}, status=status.HTTP_400_BAD_REQUEST)
-        data, error = normalize_entry(election, request.data)
+        data, error = normalize_entry(election, request.data, bureau.round)
         if error:
             return Response({'detail': error}, status=status.HTTP_400_BAD_REQUEST)
         if exceeds_electorate(election, entry_total(data), bureau):

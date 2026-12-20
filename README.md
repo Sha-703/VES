@@ -27,7 +27,7 @@ This project (VES) provides simple models: Election, Candidate, Voter, Vote and 
 
 ## Tests
 
-- Backend : `cd backend && python manage.py test elections_app` (163 tests : vote, anonymat des bulletins, permissions, résultats, codes d'accès, gel d'élection, attestations, procès-verbal, rappels)
+- Backend : `cd backend && python manage.py test elections_app` (200 tests : vote, anonymat des bulletins, permissions, résultats, codes d'accès, gel d'élection, attestations, procès-verbal, rappels)
 - Frontend : `cd frontend && npm run build`
 
 ## Variables d'environnement utiles
@@ -83,3 +83,11 @@ Sur la page d'accueil, seul l'espace électeur est visible. Sur ordinateur, **Ct
 - Si un électeur pointé hors ligne a aussi voté ailleurs, son pointage est refusé à la synchronisation et un bulletin du poste est écarté (lequel ? impossible à savoir, c'est le prix du secret) : l'intégrité (autant de bulletins que de votants) est préservée, et l'écart est signalé.
 - Les justificatifs papier sont stockés dans `PRIVATE_MEDIA_ROOT` : sur un hébergement à disque éphémère (Render gratuit), prévoir un stockage persistant.
 - Les postes de vote et les chiffres papier reposent sur l'honnêteté des agents : VES contrôle (double saisie, émargement, journal) mais ne peut pas prouver.
+
+## Second tour dans la même élection
+
+Pour un scrutin à deux tours, le second tour se déroule dans **la même élection** (mêmes électeurs, mêmes liens, postes et bureaux à recréer pour le tour 2) :
+- **Ouverture** (page des résultats → « Ouvrir le 2e tour ») : le tour 1 doit être fermé, tous les bureaux papier du tour 1 validés ; les qualifiés sont proposés (2 premiers, ou choix manuel en cas d'égalité) ; si un candidat a déjà la majorité, il faut forcer avec un motif.
+- **Un vote par électeur et par tour** ; seuls les candidats qualifiés sont proposés (en ligne, au poste, hors ligne, papier). Les numéros ne changent jamais.
+- **Résultats séparés par tour** (onglets « Tour 1 / Tour 2 ») ; le tour 1 reste intact. Le procès-verbal et l'empreinte d'intégrité couvrent les deux tours. Attestations de vote par tour.
+- **Postes hors ligne** : les éléments portent le tour ; ceux du tour 1 sont encore acceptés après l'ouverture du tour 2 (fenêtre du tour 1 archivée). Pensez à **synchroniser tous les postes avant d'ouvrir le tour 2**.

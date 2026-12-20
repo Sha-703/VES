@@ -24,22 +24,26 @@ MAX_REMINDERS_PER_CALL = 5000
 class ElectionReportsMixin:
     """À mélanger à ElectionViewSet (utilise get_object et _require_owner)."""
 
-    def _figures(self, election):
-        by_candidate, nul, total, detail = full_tally(election)
+    def _rounds(self, election):
+        """Chiffres de chaque tour (1..tour en cours) : voix, nuls, participation, détail électronique/papier."""
         eligible = roll_voters(election).count()
-        voted = Vote.objects.filter(election=election).count() + detail['paper']['ballots']
-        digest = integrity_digest(election, by_candidate, nul, total, voted, eligible)
-        return by_candidate, nul, total, voted, eligible, digest, detail
+        rounds = []
+        for r in range(1, (election.current_round or 1) + 1):
+            by_candidate, nul, total, detail = full_tally(election, r)
+            voted = Vote.objects.filter(election=election, round=r).count() + detail['paper']['ballots']
+            rounds.append({'round': r, 'by_candidate': by_candidate, 'nul': nul, 'total': total, 'voted': voted, 'eligible': eligible, 'detail': detail})
+        return rounds
 
     @action(detail=True, methods=['get'])
     def proces_verbal(self, request, pk=None):
         election = self.get_object()
         self._require_owner(request, election)
-        by_candidate, nul, total, voted, eligible, digest, detail = self._figures(election)
+        rounds = self._rounds(election)
+        digest = integrity_digest(election, rounds)
         is_open = election_window_is_open(election)
         # le PV ne garde que l'essentiel (les imports d'électeurs restent visibles dans le journal complet)
         events = list(election_audit_queryset(election).exclude(action='voters_imported').order_by('timestamp'))
-        pdf = build_proces_verbal(election, by_candidate, nul, total, voted, eligible, is_open, digest, events, detail)
+        pdf = build_proces_verbal(election, rounds, is_open, digest, events)
         AuditLog.objects.create(action='proces_verbal_generated', actor=request.user.username,
                                 detail={'election_id': election.id, 'digest': digest, 'provisional': is_open})
         response = HttpResponse(pdf, content_type='application/pdf')
@@ -53,7 +57,7 @@ class ElectionReportsMixin:
         """Empreinte actuelle : à comparer à celle imprimée sur le procès-verbal."""
         election = self.get_object()
         self._require_owner(request, election)
-        digest = self._figures(election)[5]
+        digest = integrity_digest(election, self._rounds(election))
         return Response({'digest': digest, 'computed_at': timezone.now()})
 
     @action(detail=True, methods=['get'])
@@ -85,7 +89,7 @@ class ElectionReportsMixin:
 
     # ------------------------------------------------------------------ rappels aux non-votants
     def _pending_voters(self, election):
-        voted_ids = Vote.objects.filter(election=election).values('voter_id')
+        voted_ids = Vote.objects.filter(election=election, round=election.current_round).values('voter_id')
         return roll_voters(election).exclude(id__in=voted_ids)
 
     @action(detail=True, methods=['get'])

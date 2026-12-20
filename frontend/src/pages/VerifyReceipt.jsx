@@ -49,7 +49,7 @@ export default function VerifyReceipt() {
         {error && <Alert type="error">{error}</Alert>}
         {result && result.valid && (
           <Alert type="success">
-            ✓ <strong>Attestation authentique.</strong> Participation enregistrée à l'élection « {result.election_title} »
+            ✓ <strong>Attestation authentique.</strong> Participation enregistrée{result.round > 1 ? ' (2e tour)' : ''} à l'élection « {result.election_title} »
             ({result.institution}) le {new Date(result.voted_at).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })}.
           </Alert>
         )}

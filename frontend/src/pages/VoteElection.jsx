@@ -125,6 +125,9 @@ export default function VoteElection() {
       {error && <Alert type="error">{error}</Alert>}
       {success && <Alert type="success">{success}</Alert>}
 
+      {election.current_round > 1 && (
+        <div style={{ marginTop: 16 }}><Alert type="info"><strong>Second tour.</strong> Seuls les candidats qualifiés sont proposés. Même si vous avez voté au premier tour, vous pouvez voter à nouveau.</Alert></div>
+      )}
       <div className="card" style={{ marginTop: '30px' }}>
         {/* Un seul groupe de boutons radio : navigable au clavier (flèches), annoncé correctement par les lecteurs d'écran */}
         <fieldset className="vote-fieldset">

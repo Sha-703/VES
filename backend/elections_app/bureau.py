@@ -12,6 +12,7 @@ from elections_app.auth import LoginRateThrottle, get_field_account, issue_token
 from elections_app.codes import hash_field_key
 from elections_app.models import AuditLog, FieldAccount, PaperBureau, PaperEntry
 from elections_app.paper import entry_total, evaluate_bureau, normalize_entry
+from elections_app.rounds import active_candidates
 from elections_app.station import account_user
 
 MAX_PROOF_BYTES = 5 * 1024 * 1024
@@ -46,7 +47,8 @@ def _summary(account):
         'bureau': {'id': bureau.id, 'name': bureau.name, 'status': bureau.status,
                    'note': bureau.conflict_note if bureau.status == 'conflict' else ''},
         'election': {'id': election.id, 'title': election.title, 'institution': election.institution.name},
-        'candidates': [{'id': c.id, 'number': c.number, 'name': c.name} for c in election.candidates.order_by('number', 'id')],
+        'candidates': [{'id': c.id, 'number': c.number, 'name': c.name} for c in active_candidates(election, bureau.round).order_by('number', 'id')],
+        'round': bureau.round,
         'my_entry': {**mine.data, 'has_proof': bool(mine.proof), 'at': mine.created_at, 'total': entry_total(mine.data)} if mine else None,
         'other_entered': PaperEntry.objects.filter(bureau=bureau).exclude(slot=account.slot).exists(),
     }
@@ -87,9 +89,11 @@ def bureau_entry(request):
             lines = json.loads(lines)
         except ValueError:
             return Response({'detail': 'Saisie invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+    if bureau.round != bureau.election.current_round:
+        return Response({'detail': f'Ce bureau concerne le tour {bureau.round}, qui est terminé.'}, status=status.HTTP_409_CONFLICT)
     data, error = normalize_entry(bureau.election, {
         'lines': lines, 'null_votes': raw.get('null_votes'), 'signatures': raw.get('signatures'), 'pv_number': raw.get('pv_number'),
-    })
+    }, bureau.round)
     if error:
         return Response({'detail': error}, status=status.HTTP_400_BAD_REQUEST)
 

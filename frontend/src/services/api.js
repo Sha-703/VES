@@ -191,19 +191,20 @@ export const getElection = (id) => {
   return api.get(`/elections/${id}/`, { params });
 };
 
-export const getElectionResults = (id) =>
-  api.get(`/elections/${id}/results/`);
+export const getElectionResults = (id, round = null) =>
+  api.get(`/elections/${id}/results/`, { params: round ? { round } : {} });
 
-export const getElectionTimeline = (id, { unit = 'minute', start = null, end = null } = {}) => {
+export const getElectionTimeline = (id, { unit = 'minute', start = null, end = null, round = null } = {}) => {
   const params = {};
+  if (round) params.round = round;
   if (unit) params.unit = unit;
   if (start) params.start = start;
   if (end) params.end = end;
   return api.get(`/elections/${id}/timeline/`, { params });
 };
 
-export const advanceToRound2 = (electionId, { start = null, end = null, title = null, open_immediately = false, create_new_election = false, qualified_candidate_ids = null } = {}) =>
-  api.post(`/elections/${electionId}/advance_to_round2/`, { start, end, title, open_immediately, create_new_election, qualified_candidate_ids });
+// Ouvre le second tour DANS LA MÊME élection : { start?, end, qualified_candidate_ids, force?, reason? }
+export const advanceToRound2 = (electionId, data = {}) => api.post(`/elections/${electionId}/advance_to_round2/`, data);
 
 export const finalizeWinner = (electionId, candidateId) =>
   api.post(`/elections/${electionId}/finalize_winner/`, { candidate_id: candidateId });
@@ -406,7 +407,7 @@ export const bureauMe = () => api.get('/bureau/me/');
 export const bureauSubmit = (form) => api.post('/bureau/entry/', form);
 
 // Suivi des bureaux papier (organisateur)
-export const getPaperBureaus = (id) => api.get(`/elections/${id}/paper_bureaus/`);
+export const getPaperBureaus = (id, round = null) => api.get(`/elections/${id}/paper_bureaus/`, { params: round ? { round } : {} });
 export const createPaperBureau = (id, name) => api.post(`/elections/${id}/paper_bureaus/`, { name });
 export const updatePaperBureau = (id, data) => api.post(`/elections/${id}/paper_bureaus_update/`, data);
 export const resolvePaperBureau = (id, data) => api.post(`/elections/${id}/paper_resolve/`, data);

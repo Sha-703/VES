@@ -15,9 +15,11 @@ export default function PaperResultsPanel({ election }) {
   const [busy, setBusy] = useState(false);
   const [resolving, setResolving] = useState(null);
   const [form, setForm] = useState({ lines: {}, null_votes: '', signatures: '', pv_number: '', reason: '' });
-  const candidates = election.candidates || [];
+  const currentRound = election.current_round || 1;
+  const [viewRound, setViewRound] = useState(null); // null = tour en cours
+  const candidates = (election.candidates || []).filter((c) => c.active !== false);
 
-  const load = useCallback(async () => { try { setBureaus((await getPaperBureaus(election.id)).data.bureaus); } catch (e) { setError(await errorDetail(e)); } }, [election.id]);
+  const load = useCallback(async () => { try { setBureaus((await getPaperBureaus(election.id, viewRound)).data.bureaus); } catch (e) { setError(await errorDetail(e)); } }, [election.id, viewRound]);
   useEffect(() => { load(); const t = setInterval(() => { if (!document.hidden) load(); }, 15000); return () => clearInterval(t); }, [load]);
 
   const run = async (fn) => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(await errorDetail(e)); } finally { setBusy(false); } };
@@ -42,7 +44,12 @@ export default function PaperResultsPanel({ election }) {
   const validated = bureaus.filter((b) => b.status === 'validated').length;
   return (
     <section className="card" style={{ marginBottom: 18 }} aria-labelledby="paper-title">
-      <h2 id="paper-title" style={{ marginTop: 0 }}>Résultats des bureaux papier</h2>
+      <h2 id="paper-title" style={{ marginTop: 0 }}>Résultats des bureaux papier{currentRound > 1 ? ` — tour ${viewRound || currentRound}` : ''}</h2>
+      {currentRound > 1 && (
+        <div className="btn-row" style={{ marginBottom: 10 }}>
+          {[1, 2].map((n) => <button key={n} className={(viewRound || currentRound) === n ? 'btn-primary btn-small' : 'btn-secondary btn-small'} onClick={() => setViewRound(n === currentRound ? null : n)}>Tour {n}</button>)}
+        </div>
+      )}
       <p className="muted" style={{ marginTop: 0 }}>
         Pour les votes sur papier : chaque bureau a deux opérateurs qui saisissent <strong>indépendamment</strong> les chiffres du procès-verbal. Le bureau n'est validé que si les deux saisies concordent ;
         les résultats sont marqués « provisoires » tant que tous les bureaux ne sont pas validés.
@@ -58,7 +65,7 @@ export default function PaperResultsPanel({ election }) {
           <button className="btn-secondary btn-small" onClick={() => setKeys(null)}>J'ai noté les clés</button>
         </div>
       )}
-      <form className="toolbar" onSubmit={add}>
+      <form className="toolbar" onSubmit={add} hidden={viewRound !== null}>
         <div className="toolbar__controls" style={{ justifyContent: 'flex-start' }}>
           <input aria-label="Nom du nouveau bureau" placeholder="Nom du bureau (ex. Bureau 3 — Amphi B)" value={name} onChange={(e) => setName(e.target.value)} required />
           <button className="btn-primary" disabled={busy || !name.trim()}>Ajouter un bureau</button>

@@ -153,8 +153,9 @@ else:
 
 AUTH_PASSWORD_VALIDATORS = []
 
-# Accélérer le hachage des mots de passe en développement local (DEBUG=True)
-if DEBUG:
+# Hachage rapide UNIQUEMENT pendant les tests. (Avant, ce réglage dépendait de DEBUG : dangereux maintenant que DEBUG se règle
+# par variable d'environnement — il aurait empêché de vérifier les mots de passe existants et affaibli les nouveaux.)
+if TESTING:
     PASSWORD_HASHERS = [
         'django.contrib.auth.hashers.MD5PasswordHasher',
     ]

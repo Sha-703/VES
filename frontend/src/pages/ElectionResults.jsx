@@ -24,7 +24,14 @@ export default function ElectionResults() {
   const [votedCount, setVotedCount] = useState(null);
   const [showNullVotes, setShowNullVotes] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [modalForm, setModalForm] = useState({ title: `2e tour - ${meta.election_title || ''}`, start: '', end: '', open_immediately: true });
+  // Tour affiché : null = tour en cours ; le second tour s'ouvre dans la MÊME élection
+  const [selectedRound, setSelectedRound] = useState(null);
+  const roundRef = React.useRef(null);
+  roundRef.current = selectedRound;
+  const [advForm, setAdvForm] = useState({ start: '', end: '', selected: [], force: false, reason: '' });
+  const [advError, setAdvError] = useState('');
+  const [advBusy, setAdvBusy] = useState(false);
+  const [forceNeeded, setForceNeeded] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
 
   useEffect(() => {
@@ -57,7 +64,7 @@ export default function ElectionResults() {
     // le bandeau « Chargement » n'apparaît qu'au premier chargement (pas à chaque actualisation)
     if (initial) setLoading(true);
     try {
-      const res = await getElectionResults(electionId);
+      const res = await getElectionResults(electionId, roundRef.current);
         if (res.data.candidates) {
           // trier les candidats par nombre de voix décroissant, garder 'Vote nul' en fin
           const raw = res.data.candidates || [];
@@ -81,7 +88,7 @@ export default function ElectionResults() {
           }));
 
           setResults(withPercents);
-          setMeta({ total_votes: totalVotes, participation_rate: res.data.participation_rate || 0, election_title: res.data.election_title || '' });
+          setMeta({ total_votes: totalVotes, participation_rate: res.data.participation_rate || 0, election_title: res.data.election_title || '', current_round: res.data.current_round || 1, round: res.data.round || 1 });
           setElectionStatus(res.data.status || null);
           setQualifiedCandidates(qualified);
 
@@ -113,14 +120,19 @@ export default function ElectionResults() {
                 predicted = { type: 'top', candidate: leader.candidate_name, votes: leader.votes, percent: leader.percent };
               }
             } else if (scrutin === 'majoritaire_2tours') {
-              // Pour un scrutin à deux tours, afficher le candidat ayant la majorité absolue
-              // si présent (percent >= majorityThreshold). Sinon afficher les qualifiés.
-              if (leader && leader.percent >= majorityThreshold) {
-                predicted = { type: 'absolute_majority', candidate: leader.candidate_name, votes: leader.votes, percent: leader.percent };
-              } else if (res.data.status === 'second_round_required' || (qualified && qualified.length > 0)) {
-                predicted = { type: 'second_round', qualified: qualified.map(q => q.candidate_name || q.name || q.full_name) };
-              } else if (currentRound === 2 && leader) {
-                predicted = { type: 'second_round_leader', candidate: leader.candidate_name, percent: leader.percent };
+              // Le statut est calculé par le serveur pour le tour affiché
+              const st = res.data.status;
+              const w = res.data.winner;
+              if (st === 'second_round_result' && w) {
+                predicted = { type: 'round2_winner', candidate: w.candidate_name, percent: w.percent };
+              } else if (st === 'tie') {
+                predicted = { type: 'tie', candidates: (res.data.tied_candidates || []).map((c) => c.candidate_name) };
+              } else if (st === 'first_round_elected' && w) {
+                predicted = { type: 'absolute_majority', candidate: w.candidate_name, votes: w.votes, percent: w.percent };
+              } else if (st === 'second_round_required' || st === 'second_round_held') {
+                predicted = { type: 'second_round', qualified: qualified.map((q) => q.candidate_name || q.name || q.full_name) };
+              } else if (leader) {
+                predicted = { type: 'top', candidate: leader.candidate_name, votes: leader.votes, percent: leader.percent };
               }
             } else {
               // repli : candidat en tête
@@ -131,7 +143,7 @@ export default function ElectionResults() {
 
           // évolution de la participation (nombre de votants par minute)
           try {
-            const tl = await getElectionTimeline(electionId, { unit: 'minute' });
+            const tl = await getElectionTimeline(electionId, { unit: 'minute', round: roundRef.current });
             setTimeline((tl.data && tl.data.timeline) || []);
           } catch (e) {
             setTimeline([]);
@@ -188,6 +200,8 @@ export default function ElectionResults() {
       case 'top': return 'En tête';
       case 'second_round': return 'Qualifiés 2e tour';
       case 'second_round_leader': return 'En tête (2e tour)';
+      case 'round2_winner': return 'Résultat du 2e tour';
+      case 'tie': return 'Égalité';
       case 'elected': return 'Élu';
       case 'no_majority': return 'En tête';
       default: return 'Prédiction';
@@ -199,6 +213,8 @@ export default function ElectionResults() {
       case 'absolute_majority': return '#065f46'; // vert
       case 'second_round': return '#92400e'; // orange
       case 'second_round_leader': return '#0f5132';
+      case 'round2_winner': return '#065f46';
+      case 'tie': return '#92400e';
       case 'elected': return '#065f46';
       default: return '#6b7280';
     }
@@ -237,6 +253,19 @@ export default function ElectionResults() {
           <button className="btn-secondary" onClick={() => navigate(-1)}>← Retour</button>
           <h1 className="page-title">{meta.election_title || 'Résultats de l\'élection'}</h1>
           <div style={{ color: '#666', fontSize: 13 }}>Résultats consolidés de l'élection</div>
+          {meta.current_round > 1 && (
+            <div className="btn-row" role="tablist" aria-label="Tour affiché" style={{ marginTop: 8 }}>
+              {[1, 2].map((n) => {
+                const active = (selectedRound ?? meta.current_round) === n;
+                return (
+                  <button key={n} role="tab" aria-selected={active} className={active ? 'btn-primary btn-small' : 'btn-secondary btn-small'}
+                    onClick={() => { setSelectedRound(n === meta.current_round ? null : n); roundRef.current = n === meta.current_round ? null : n; loadResults(true); }}>
+                    Tour {n}{n === meta.current_round ? ' (en cours)' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           {paperInfo && (
             <div style={{ marginTop: 8 }}>
               <Alert type={paperInfo.provisional ? 'error' : 'success'}>
@@ -282,6 +311,8 @@ export default function ElectionResults() {
                   {predictedWinner.type === 'top' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (en tête)`}
                   {predictedWinner.type === 'second_round' && `Qualifiés 2e tour: ${predictedWinner.qualified.join(', ')}`}
                   {predictedWinner.type === 'second_round_leader' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (en tête au 2e tour)`}
+                  {predictedWinner.type === 'round2_winner' && `${predictedWinner.candidate} — ${predictedWinner.percent}% des bulletins`}
+                  {predictedWinner.type === 'tie' && `Égalité entre : ${predictedWinner.candidates.join(', ')} — à départager`}
                   {predictedWinner.type === 'elected' && `${predictedWinner.candidate} — ${predictedWinner.percent}%`}
                   {predictedWinner.type === 'no_majority' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (aucune majorité)`}
                 </div>
@@ -359,57 +390,69 @@ export default function ElectionResults() {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {electionStatus === 'second_round_required' && qualifiedCandidates && qualifiedCandidates.length > 0 && (
-              <div style={{ padding: 12, borderRadius: 8, background: '#fff', border: '1px solid #eee' }}>
+              <div className="card">
                 <div style={{ fontWeight: 700, marginBottom: 6 }}>Candidats qualifiés pour le 2e tour</div>
                 {qualifiedCandidates.map((q) => (
                   <div key={q.candidate_id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-                    <div>{q.candidate_name}</div>
+                    <div>{q.number ? `N° ${q.number} — ` : ''}{q.candidate_name}</div>
                     <div style={{ color: '#6b7280' }}>{q.percent}%</div>
                   </div>
                 ))}
-                <div style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-                  <button className="btn-primary" onClick={() => { setShowCreateModal(true); setModalForm({ title: `2e tour - ${meta.election_title || ''}`, start: '', end: '', open_immediately: true }); }}>Créer le 2e tour</button>
-                </div>
+                <p className="muted" style={{ fontSize: 13 }}>
+                  Le second tour se déroule dans cette même élection : mêmes électeurs, mêmes liens et postes. Les candidats non qualifiés n'apparaîtront plus ; leurs numéros ne changent pas.
+                </p>
+                <button className="btn-primary" onClick={() => {
+                  setAdvError(''); setForceNeeded(false);
+                  setAdvForm({ start: '', end: '', selected: qualifiedCandidates.map((c) => c.candidate_id).filter(Boolean), force: false, reason: '' });
+                  setShowCreateModal(true);
+                }}>Ouvrir le 2e tour</button>
               </div>
             )}
+            {electionStatus === 'second_round_held' && <Alert type="info">Un second tour a eu lieu dans cette élection. Ces chiffres sont ceux du <strong>tour 1</strong> (conservés tels quels).</Alert>}
 
           {showCreateModal && (
-            <Modal title="Créer le 2e tour" open={showCreateModal} onClose={() => setShowCreateModal(false)}>
-              {error && <Alert type="error">{error}</Alert>}
-              {successMessage && <Alert type="success">{successMessage}</Alert>}
+            <Modal title="Ouvrir le 2e tour" open={showCreateModal} onClose={() => setShowCreateModal(false)}>
               <form onSubmit={async (e) => {
                 e.preventDefault();
-                setError('');
+                setAdvError(''); setAdvBusy(true);
                 try {
-                  const ids = qualifiedCandidates.map(c => c.candidate_id).filter(Boolean);
-                  const payload = { create_new_election: true, qualified_candidate_ids: ids, title: modalForm.title, open_immediately: modalForm.open_immediately };
-                  if (modalForm.start) payload.start = modalForm.start;
-                  if (modalForm.end) payload.end = modalForm.end;
-                  const resp = await advanceToRound2(electionId, payload);
-                  if (resp && resp.data && resp.data.new_election_id) {
-                    setSuccessMessage('2e tour créé avec succès.');
-                    setShowCreateModal(false);
-                    navigate(`/institution/election/${resp.data.new_election_id}`);
-                  } else {
-                    setSuccessMessage('2e tour créé.');
-                    setShowCreateModal(false);
-                    await loadResults();
-                  }
+                  const payload = { end: new Date(advForm.end).toISOString(), qualified_candidate_ids: advForm.selected, force: advForm.force, reason: advForm.reason };
+                  if (advForm.start) payload.start = new Date(advForm.start).toISOString();
+                  await advanceToRound2(electionId, payload);
+                  setShowCreateModal(false);
+                  setSelectedRound(null); roundRef.current = null;
+                  setSuccessMessage('Le second tour est ouvert dans cette élection. Les électeurs peuvent voter à nouveau.');
+                  await loadResults(true);
                 } catch (err) {
-                  console.error('create 2e tour', err);
-                  setError(err.response?.data?.detail || 'Erreur lors de la création du 2e tour');
-                }
+                  if (err.response?.data?.first_round_elected) setForceNeeded(true);
+                  setAdvError(await errorDetail(err, "Impossible d'ouvrir le second tour."));
+                } finally { setAdvBusy(false); }
               }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <label>Titre</label>
-                  <input name="title" value={modalForm.title} onChange={(ev) => setModalForm({ ...modalForm, title: ev.target.value })} />
-                  <label>Début (optionnel)</label>
-                  <input type="datetime-local" name="start" value={modalForm.start} onChange={(ev) => setModalForm({ ...modalForm, start: ev.target.value })} />
-                  <label>Fin (optionnel)</label>
-                  <input type="datetime-local" name="end" value={modalForm.end} onChange={(ev) => setModalForm({ ...modalForm, end: ev.target.value })} />
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}><input type="checkbox" checked={modalForm.open_immediately} onChange={(ev) => setModalForm({ ...modalForm, open_immediately: ev.target.checked })} /> Ouvrir immédiatement</label>
+                  <Alert type="info">Avant de continuer : le tour 1 doit être fermé, <strong>tous les postes hors ligne synchronisés</strong> et tous les bureaux papier validés. Après l'ouverture, le tour 1 ne peut plus changer.</Alert>
+                  {advError && <Alert type="error">{advError}</Alert>}
+                  <fieldset className="vote-fieldset">
+                    <legend style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6 }}>Candidats qualifiés (au moins 2)</legend>
+                    {results.filter((r) => r.candidate_id).map((r) => (
+                      <label key={r.candidate_id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }}>
+                        <input type="checkbox" style={{ width: 22, height: 22, flex: 'none' }} checked={advForm.selected.includes(r.candidate_id)}
+                          onChange={(ev) => setAdvForm((f) => ({ ...f, selected: ev.target.checked ? [...f.selected, r.candidate_id] : f.selected.filter((x) => x !== r.candidate_id) }))} />
+                        <span>{r.number ? `N° ${r.number} — ` : ''}{r.candidate_name} <span className="muted">({r.votes} voix)</span></span>
+                      </label>
+                    ))}
+                  </fieldset>
+                  <label htmlFor="adv-start">Début du 2e tour (vide = maintenant)</label>
+                  <input id="adv-start" type="datetime-local" value={advForm.start} onChange={(ev) => setAdvForm({ ...advForm, start: ev.target.value })} />
+                  <label htmlFor="adv-end">Fin du 2e tour</label>
+                  <input id="adv-end" type="datetime-local" required value={advForm.end} onChange={(ev) => setAdvForm({ ...advForm, end: ev.target.value })} />
+                  {forceNeeded && (
+                    <>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={advForm.force} onChange={(ev) => setAdvForm({ ...advForm, force: ev.target.checked })} /> Ouvrir quand même (un candidat a déjà la majorité)</label>
+                      {advForm.force && <textarea aria-label="Motif" rows={2} required minLength={5} placeholder="Motif (obligatoire)" value={advForm.reason} onChange={(ev) => setAdvForm({ ...advForm, reason: ev.target.value })} />}
+                    </>
+                  )}
                   <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                    <button type="submit" className="btn-primary">Créer</button>
+                    <button type="submit" className="btn-primary" disabled={advBusy || advForm.selected.length < 2 || !advForm.end}>{advBusy ? 'Ouverture…' : 'Ouvrir le 2e tour'}</button>
                     <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>Annuler</button>
                   </div>
                 </div>

@@ -229,6 +229,7 @@ export default function ManageElection() {
         <div className="page-head__main">
           <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
           <h1 className="page-title">{election.title}</h1>
+          {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
           <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
         </div>
         <div className="page-head__side">

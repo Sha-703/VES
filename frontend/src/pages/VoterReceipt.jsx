@@ -37,7 +37,7 @@ export default function VoterReceipt() {
           <h1 id="receipt-title" style={{ fontSize: '1.5rem', marginTop: 0 }}>Attestation de participation</h1>
           <p style={{ marginBottom: 16 }}>
             Il est certifié que <strong>{receipt.voter_name || receipt.voter_identifier}</strong>
-            {receipt.voter_name ? <> (matricule {receipt.voter_identifier})</> : null} a pris part au vote de l'élection
+            {receipt.voter_name ? <> (matricule {receipt.voter_identifier})</> : null} a pris part au vote{receipt.round > 1 ? ' (2e tour)' : ''} de l'élection
             {' '}<strong>« {receipt.election_title} »</strong> organisée par <strong>{receipt.institution}</strong>,
             le {formatDateTime(receipt.voted_at)}.
           </p>

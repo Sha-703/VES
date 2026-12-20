@@ -22,9 +22,10 @@ def _int(value, label, allow_none=False):
     return number, None
 
 
-def normalize_entry(election, raw):
+def normalize_entry(election, raw, round_number=None):
     """Valide une saisie d'opérateur. Retourne (données normalisées, message d'erreur|None)."""
-    candidates = {str(c.id): c for c in election.candidates.all()}
+    from elections_app.rounds import active_candidates
+    candidates = {str(c.id): c for c in active_candidates(election, round_number)}
     raw_lines = raw.get('lines') or {}
     if not isinstance(raw_lines, dict):
         return None, 'Saisie invalide.'
@@ -53,9 +54,10 @@ def entry_total(data):
     return sum(data['lines'].values()) + data['null_votes']
 
 
-def differences(first, second, election):
+def differences(first, second, election, round_number=None):
     """Liste lisible des champs qui diffèrent entre les deux saisies."""
-    names = {str(c.id): f'N° {c.number} {c.name}' if c.number else c.name for c in election.candidates.all()}
+    from elections_app.rounds import active_candidates
+    names = {str(c.id): f'N° {c.number} {c.name}' if c.number else c.name for c in active_candidates(election, round_number)}
     diff = [names.get(cid, cid) for cid in first['lines'] if first['lines'].get(cid) != second['lines'].get(cid)]
     if first['null_votes'] != second['null_votes']:
         diff.append('Votes nuls / blancs')
@@ -66,8 +68,8 @@ def differences(first, second, election):
     return diff
 
 
-def validated_paper_ballots(election, exclude_bureau=None):
-    qs = PaperResult.objects.filter(bureau__election=election, bureau__status='validated')
+def validated_paper_ballots(election, exclude_bureau=None, round_number=1):
+    qs = PaperResult.objects.filter(bureau__election=election, bureau__round=round_number, bureau__status='validated')
     if exclude_bureau is not None:
         qs = qs.exclude(bureau=exclude_bureau)
     total = 0
@@ -78,8 +80,8 @@ def validated_paper_ballots(election, exclude_bureau=None):
 
 def exceeds_electorate(election, ballots, bureau):
     """Vrai si ce bureau ferait dépasser le nombre d'inscrits (votes en ligne/poste + papier > liste électorale)."""
-    voted_electronic = Vote.objects.filter(election=election).count()
-    return voted_electronic + validated_paper_ballots(election, exclude_bureau=bureau) + ballots > roll_voters(election).count()
+    voted_electronic = Vote.objects.filter(election=election, round=bureau.round).count()
+    return voted_electronic + validated_paper_ballots(election, exclude_bureau=bureau, round_number=bureau.round) + ballots > roll_voters(election).count()
 
 
 def write_result(bureau, data, validated_by, reason=''):
@@ -107,7 +109,7 @@ def evaluate_bureau(bureau):
         bureau.save(update_fields=['status', 'conflict_note'])
         return bureau
     first, second = entries[1].data, entries[2].data
-    diff = differences(first, second, election)
+    diff = differences(first, second, election, bureau.round)
     if diff:
         PaperResult.objects.filter(bureau=bureau).delete()
         bureau.status, bureau.conflict_note = 'conflict', 'Les deux saisies diffèrent sur : ' + ', '.join(diff)

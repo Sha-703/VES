@@ -91,7 +91,7 @@ export default function StationPage() {
     setBusy(true); setError(''); setInfo('');
     try {
       const data = (await stationBundle()).data;
-      await saveBundle(data); setBundle(data);
+      await saveBundle({ ...data, round: data.round || data.election?.round || 1 }); setBundle({ ...data, round: data.round || data.election?.round || 1 });
       await warmOfflineCache();
       setInfo(`Mode hors ligne prêt : ${data.roll.length} électeur(s) et ${data.candidates.length} candidat(s) téléchargés.`);
     } catch (err) { setError(await errorDetail(err, 'Préparation impossible (connexion requise).')); }
@@ -113,7 +113,7 @@ export default function StationPage() {
       }
       const ballots = (await allItems('ballots')).sort((a, b) => a.r - b.r); // ordre aléatoire : aucun lien avec les pointages
       for (const part of chunk(ballots, 500)) {
-        const res = (await stationSync({ checkins: [], ballots: part.map(({ uid, ct, hour }) => ({ uid, ct, hour })) })).data;
+        const res = (await stationSync({ checkins: [], ballots: part.map(({ uid, ct, hour, round }) => ({ uid, ct, hour, round })) })).data;
         res.ballots.rejected.forEach((r) => { if (r.reason === 'excedent') excess += 1; else unreadable += 1; });
         await removeItems('ballots', part.map((b) => b.uid));
       }
@@ -134,7 +134,7 @@ export default function StationPage() {
     if (offlineMode) {
       try {
         if (!bundle || !cryptoAvailable()) throw new Error('prep');
-        const item = await addCheckin(voter.id, assisted);
+        const item = await addCheckin(voter.id, assisted, bundle.round || 1);
         await refreshLocal();
         setChoice(undefined); setKiosk({ offline: true, uid: item.uid });
       } catch (err) {
@@ -152,7 +152,7 @@ export default function StationPage() {
   const confirm = async () => {
     setBusy(true); setError('');
     try {
-      if (kiosk.offline) await addBallot(bundle.public_key, choice ? choice.id : null);
+      if (kiosk.offline) await addBallot(bundle.public_key, choice ? choice.id : null, bundle.round || 1);
       else await stationCast(kiosk.checkinId, choice ? choice.id : null);
       setThanks(true);
       setTimeout(() => { setThanks(false); setKiosk(null); setChoice(undefined); setQuery(''); setResults([]); setAssisted(false); setInfo(offlineMode ? 'Vote enregistré sur cet appareil (chiffré). Il sera envoyé à la prochaine synchronisation.' : 'Vote enregistré.'); refreshLocal(); if (!offlineMode) loadMe(); searchRef.current?.focus(); }, 4000);
@@ -237,7 +237,7 @@ export default function StationPage() {
         <div className="toolbar" style={{ marginBottom: 0 }}>
           <div>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>{me.election.institution} — {me.station.name}</p>
-            <h1 style={{ fontSize: '1.3rem', margin: '2px 0' }}>{me.election.title}</h1>
+            <h1 style={{ fontSize: '1.3rem', margin: '2px 0' }}>{me.election.title}{me.election.round > 1 ? ' — 2e tour' : ''}</h1>
             <span className={`status-chip ${me.election.voting_open ? 'status-chip--open' : 'status-chip--closed'}`}>
               <span className="status-chip__dot" aria-hidden="true" />{me.election.voting_open ? 'Vote ouvert' : 'Vote fermé'}
             </span>

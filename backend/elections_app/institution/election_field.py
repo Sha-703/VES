@@ -9,17 +9,19 @@ from elections_app.codes import generate_field_key, hash_field_key
 from elections_app.models import AuditLog, FieldAccount, StationCheckin, Vote
 from elections_app.registration import roll_voters
 from elections_app.reports import build_emargement
+from elections_app.rounds import requested_round
 
 MAX_STATIONS = 100
 
 
 def _station_row(account):
+    r = account.election.current_round or 1
     return {
         'id': account.id, 'name': account.name, 'active': account.active, 'last_seen': account.last_seen,
-        'checkins': StationCheckin.objects.filter(station=account).exclude(status='cancelled').count(),
-        'waiting': StationCheckin.objects.filter(station=account, status='waiting').count(),
-        'votes': Vote.objects.filter(station=account).count(),
-        'assisted': StationCheckin.objects.filter(station=account, status='voted', assisted=True).count(),
+        'checkins': StationCheckin.objects.filter(station=account, round=r).exclude(status='cancelled').count(),
+        'waiting': StationCheckin.objects.filter(station=account, status='waiting', round=r).count(),
+        'votes': Vote.objects.filter(station=account, round=r).count(),
+        'assisted': StationCheckin.objects.filter(station=account, status='voted', assisted=True, round=r).count(),
     }
 
 
@@ -85,8 +87,9 @@ class ElectionFieldMixin:
             account = FieldAccount.objects.filter(election=election, kind='station', id=request.query_params.get('station')).first()
             if account is None:
                 return Response({'detail': 'Poste introuvable.'}, status=status.HTTP_404_NOT_FOUND)
-            votes = Vote.objects.filter(election=election, station=account).select_related('voter').order_by('timestamp')
-            assisted = set(StationCheckin.objects.filter(station=account, assisted=True).values_list('voter_id', flat=True))
+            rnd = requested_round(election, request.query_params.get('round'))
+            votes = Vote.objects.filter(election=election, station=account, round=rnd).select_related('voter').order_by('timestamp')
+            assisted = set(StationCheckin.objects.filter(station=account, assisted=True, round=rnd).values_list('voter_id', flat=True))
             rows = [[v.voter.identifier, v.voter.name or '—', timezone.localtime(v.timestamp).strftime('%H:%M'), 'oui' if v.voter_id in assisted else ''] for v in votes]
             pdf = build_emargement(election, f'Feuille d’émargement — {account.name}', rows, ['Identifiant', 'Nom', 'Heure', 'Aidé'])
             name = f'emargement-poste-{account.id}.pdf'

@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from elections_app.models import Institution, Election, Candidate, Voter, AuditLog, Vote
 from elections_app.auth import get_institution
+from elections_app.rounds import candidate_active
 from django.contrib.auth.models import User
 from django.utils import timezone
 
@@ -45,8 +46,8 @@ class CandidateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Candidate
         # Exposer le champ photo pour permettre l'upload via l'API
-        fields = ('id', 'number', 'name', 'bio', 'position', 'photo', 'vote_count', 'election', 'created_at')
-        read_only_fields = ('created_at',)
+        fields = ('id', 'number', 'name', 'bio', 'position', 'photo', 'vote_count', 'out_after_round', 'election', 'created_at')
+        read_only_fields = ('created_at', 'out_after_round')
 
     def validate_number(self, value):
         election_id = self.initial_data.get('election') or (self.instance.election_id if self.instance else None)
@@ -77,19 +78,20 @@ class CandidateSerializer(serializers.ModelSerializer):
         if institution is None:
             return None
         # Ensemble des élections de l'institution, calculé une seule fois par requête (évite 1 requête par candidat)
-        owned = self.context.get('_owned_election_ids')
-        if owned is None:
-            owned = set(institution.elections.values_list('id', flat=True))
-            self.context['_owned_election_ids'] = owned
-        if obj.election_id not in owned:
+        rounds = self.context.get('_owned_rounds')
+        if rounds is None:
+            rounds = dict(institution.elections.values_list('id', 'current_round'))
+            self.context['_owned_rounds'] = rounds
+        if obj.election_id not in rounds:
             return None
-        # Compte pré-calculé par ElectionViewSet.get_queryset quand disponible
-        count = getattr(obj, '_ballot_count', None)
-        paper = getattr(obj, '_paper_count', None)
+        r = rounds[obj.election_id] or 1
+        # Comptes du tour en cours, pré-calculés par ElectionViewSet.get_queryset quand disponibles
+        count = getattr(obj, f'_b{r}', None)
+        paper = getattr(obj, f'_p{r}', None)
         if count is None:
             from elections_app.tally import paper_totals
-            count = obj.ballots.count()
-            paper = paper_totals(obj.election)['by_candidate'].get(obj.id, 0)
+            count = obj.ballots.filter(round=r).count()
+            paper = paper_totals(obj.election, r)['by_candidate'].get(obj.id, 0)
         return count + (paper or 0)
     
     def to_representation(self, instance):
@@ -132,14 +134,21 @@ class ElectionSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         """Override to ensure context is passed to nested candidate serializers."""
         ret = super().to_representation(instance)
-        ret['locked'] = bool(ret.get('is_open') or ret.get('voted_voters_count'))
-        # Explicitly pass context to candidates serializer (DRF doesn't do this automatically)
-        candidates_serializer = CandidateSerializer(
-            instance.candidates.all(),
-            many=True,
-            context=self.context
-        )
+        # verrouillée : ouverte, ou déjà votée (à n'importe quel tour)
+        ret['locked'] = bool(ret.get('is_open') or ret.get('voted_voters_count') or instance.current_round > 1
+                             or Vote.objects.filter(election=instance).exists())
+        # Les électeurs ne voient que les candidats EN LICE au tour en cours ; l'organisateur voit tous les candidats
+        request = self.context.get('request')
+        institution = get_institution(request) if request else None
+        is_owner = institution is not None and institution.id == instance.institution_id
+        rnd = instance.current_round or 1
+        listed = sorted(instance.candidates.all(), key=lambda c: (c.number if c.number is not None else 10**6, c.id))
+        if not is_owner:
+            listed = [c for c in listed if candidate_active(c, rnd)]
+        candidates_serializer = CandidateSerializer(listed, many=True, context=self.context)
         ret['candidates'] = candidates_serializer.data
+        for row, cand in zip(ret['candidates'], listed):
+            row['active'] = candidate_active(cand, rnd)
         # Also pass context to finalized_winner
         if instance.finalized_winner:
             winner_serializer = CandidateSerializer(instance.finalized_winner, context=self.context)
@@ -153,7 +162,7 @@ class ElectionSerializer(serializers.ModelSerializer):
     def get_voted_voters_count(self, obj):
         try:
             # compter les électeurs distincts ayant au moins un vote pour cette élection
-            return Vote.objects.filter(election=obj).count()
+            return Vote.objects.filter(election=obj, round=obj.current_round).count()
         except Exception:
             return 0
 
