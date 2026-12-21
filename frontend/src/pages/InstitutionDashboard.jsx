@@ -5,7 +5,6 @@ import { FormContainer, FormField, Card, Alert } from '../components/FormCompone
 
 // Graphiques chargés à part (Chart.js) pour afficher d'abord les cartes
 const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
-import AccessCodesCard from '../components/AccessCodesCard';
 import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 const styles = {
@@ -110,20 +109,6 @@ const styles = {
     fontWeight: 'bold',
   },
 };
-
-function Kpi({ icon, label, value, hint, tone = 'blue' }) {
-  return (
-    <article className={`dash-kpi dash-kpi--${tone}`}>
-      <div className="dash-kpi__top">
-        <span className="dash-kpi__icon" aria-hidden="true">{icon}</span>
-        <span className="dash-kpi__spark" aria-hidden="true" />
-      </div>
-      <div className="dash-kpi__label">{label}</div>
-      <div className="dash-kpi__value">{value}</div>
-      <div className="dash-kpi__hint">{hint}</div>
-    </article>
-  );
-}
 
 export default function InstitutionDashboard() {
   const [institution, setInstitution] = useState(null);
@@ -274,45 +259,33 @@ export default function InstitutionDashboard() {
     <div className="container dash-page">
       <header className="dash-hero">
         <div className="dash-hero__main">
-          <span className="dash-hero__eyebrow">Espace institution</span>
+          <div className="dash-hero__toprow">
+            <span className="dash-hero__eyebrow">Espace institution</span>
+            <div className="dash-hero__meta">
+              <span className="dash-hero__id">ID · {institution.id}</span>
+              <span className="dash-hero__separator" aria-hidden="true">•</span>
+              <span>{elections.length} élection(s) suivie(s)</span>
+            </div>
+          </div>
           <h1 className="dash-hero__title">{institution.name}</h1>
           {institution.description && <p className="dash-hero__desc">{institution.description}</p>}
-          <div className="dash-hero__meta">
-            <span className="dash-hero__id">ID · {institution.id}</span>
-            <span className="dash-hero__separator" aria-hidden="true">•</span>
-            <span>{elections.length} élection(s) suivie(s)</span>
-          </div>
         </div>
         <div className="dash-hero__actions">
           <button onClick={() => navigate('/institution/election/new')} className="btn-primary btn-lg">+ Créer une élection</button>
           <button onClick={() => navigate('/institution/settings')} className="dash-hero__ghost" title="Paramètres de l'institution et du vote">Paramètres</button>
           <button onClick={handleLogout} className="dash-hero__ghost">Déconnexion</button>
         </div>
+
+        <div className="dash-hero__metrics">
+          <div className="dash-hero-metric"><span>🗳️ Élections</span><strong>{elections.length}</strong></div>
+          <div className="dash-hero-metric"><span>🧾 Scrutins</span><strong>{totalBallots}</strong></div>
+          <div className="dash-hero-metric"><span>👥 Candidats</span><strong>{totalCandidates}</strong></div>
+          <div className="dash-hero-metric"><span>✅ Électeurs éligibles</span><strong>{voterSummary ? voterSummary.eligible_voters : '—'}</strong></div>
+          <div className="dash-hero-metric"><span>📥 Dernier import</span><strong>{voterSummary && voterSummary.last_import && voterSummary.last_import.detail ? (voterSummary.last_import.detail.total_rows ?? '—') : '—'}</strong></div>
+        </div>
       </header>
 
       {error && <Alert type="error">{error}</Alert>}
-
-      <section className="dash-section" aria-label="Indicateurs clés">
-        <div className="dash-section__head">
-          <div>
-            <h2 className="dash-section__title">Vue d'ensemble</h2>
-            <p className="dash-section__subtitle">L'essentiel de votre activité électorale en un coup d'œil</p>
-          </div>
-        </div>
-        <div className="dash-kpis">
-          <Kpi icon="🗳️" label="Élections" value={elections.length} hint="Actives et brouillons" tone="blue" />
-          <Kpi icon="🧾" label="Scrutins" value={totalBallots} hint="Fenêtres de vote" tone="indigo" />
-          <Kpi icon="👥" label="Candidats" value={totalCandidates} hint="Toutes élections confondues" tone="violet" />
-          <Kpi icon="✅" label="Électeurs éligibles" value={voterSummary ? voterSummary.eligible_voters : '—'} hint="Dans la base" tone="green" />
-          <Kpi
-            icon="📥"
-            label="Dernier import"
-            value={voterSummary && voterSummary.last_import && voterSummary.last_import.detail ? (voterSummary.last_import.detail.total_rows ?? '—') : '—'}
-            hint="Lignes du dernier fichier"
-            tone="amber"
-          />
-        </div>
-      </section>
 
       <section className="dash-section" aria-label="Statistiques">
         <div className="dash-section__head">
@@ -389,49 +362,6 @@ export default function InstitutionDashboard() {
         )}
       </section>
 
-      <div className="dash-tools">
-        <AccessCodesCard />
-
-        <section className="dash-tool-card">
-          <div className="dash-tool-card__head">
-            <div>
-              <h3>Importer des électeurs</h3>
-              <p>CSV / Excel — prévisualisation après sélection</p>
-            </div>
-            <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
-          </div>
-
-          <label className="dash-field" htmlFor="import-election">Importer dans l'élection</label>
-          <select id="import-election" className="dash-select" value={selectedElectionId} onChange={(e) => setSelectedElectionId(e.target.value)}>
-            <option value="">Aucun — importer au niveau de l'institution</option>
-            {elections.map((el) => (
-              <option key={el.id} value={el.id}>{el.title}</option>
-            ))}
-          </select>
-
-          <input
-            id="import-file"
-            className="dash-file"
-            key={selectedFile ? selectedFile.name : 'file-input'}
-            type="file"
-            accept=".csv, .xlsx, .xls"
-            onChange={handleFileChange}
-          />
-
-          {(importLoading || importResult || previewResult) && (
-            <div className="dash-import-feedback">
-              {importLoading && <span className="dash-import-feedback__spin" role="status">Traitement du fichier…</span>}
-              {importResult && <span className="dash-import-feedback__ok">{(importResult.created || 0)} créés • {(importResult.updated || 0)} mis à jour</span>}
-              {previewResult && <span className="dash-import-feedback__preview">{previewResult.total_rows} lignes • {previewResult.eligible} valides • {previewResult.invalid} invalides</span>}
-            </div>
-          )}
-
-          <div className="dash-tool-card__actions">
-            <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…">Importer</LoadingButton>
-            <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} disabled={!selectedFile}>Annuler</button>
-          </div>
-        </section>
-      </div>
     </div>
   );
 }

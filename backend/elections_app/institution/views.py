@@ -11,16 +11,17 @@ from django.contrib.auth.models import User
 from django.conf import settings
 
 from elections_app.models import Election, Candidate, Vote, Voter, Institution, AuditLog
-from elections_app.models import Ballot, PaperBureau, PaperResultLine, VoterImportFile
+from elections_app.models import Ballot, PaperBureau, PaperResultLine, VoterImportFile, FieldAccount
+from elections_app.codes import generate_field_key, hash_field_key
 from elections_app.utils import election_window_is_open
 from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
 from elections_app.tally import full_tally
-from elections_app.registration import roll_voters
+from elections_app.registration import roll_voters, validate_fields_config
 from elections_app.rounds import active_candidates, candidate_active, requested_round, round_window
 from elections_app.lock import ElectionLocked, election_is_locked, same_moment
 from elections_app.institution.voter_codes import VoterCodesMixin
 from elections_app.institution.election_reports import ElectionReportsMixin
-from elections_app.institution.election_registration import ElectionRegistrationMixin
+from elections_app.institution.election_registration import ElectionRegistrationMixin, MODES
 from elections_app.institution.election_field import ElectionFieldMixin
 from elections_app.institution.election_paper import ElectionPaperMixin
 from elections_app.institution.serializers import (
@@ -200,6 +201,53 @@ class InstitutionViewSet(viewsets.ModelViewSet):
                     changed = True
                 except Exception as e:
                     errors.append(str(e))
+
+            # Valeurs par défaut appliquées aux futures élections
+            if 'default_registration_mode' in data:
+                mode = data.get('default_registration_mode')
+                if mode not in MODES:
+                    errors.append("Mode d'inscription par défaut invalide.")
+                elif mode != institution.default_registration_mode:
+                    institution.default_registration_mode = mode
+                    changed = True
+            if 'default_registration_fields' in data:
+                clean, field_error = validate_fields_config(data.get('default_registration_fields'))
+                if field_error:
+                    errors.append(field_error)
+                elif clean != institution.default_registration_fields:
+                    institution.default_registration_fields = clean
+                    changed = True
+            if 'default_scrutin_type' in data:
+                scrutin = str(data.get('default_scrutin_type') or '')
+                if scrutin not in ('majoritaire_1tour', 'majoritaire_2tours'):
+                    errors.append("Type de scrutin par défaut invalide.")
+                elif scrutin != institution.default_scrutin_type:
+                    institution.default_scrutin_type = scrutin
+                    changed = True
+            for key, bound in (('default_majority_threshold', 100), ('default_advance_threshold', 100)):
+                if key in data:
+                    try:
+                        val = float(data.get(key))
+                        if not (0 <= val <= bound):
+                            raise ValueError
+                        if float(getattr(institution, key)) != val:
+                            setattr(institution, key, val)
+                            changed = True
+                    except (TypeError, ValueError):
+                        errors.append(f"{key} doit être un nombre entre 0 et {bound}.")
+            for key, bound in (('default_station_count', 100), ('default_bureau_count', 200)):
+                if key in data:
+                    try:
+                        val = int(data.get(key))
+                        if not (0 <= val <= bound):
+                            raise ValueError
+                        if getattr(institution, key) != val:
+                            setattr(institution, key, val)
+                            changed = True
+                    except (TypeError, ValueError):
+                        errors.append(f"{key} doit être un entier entre 0 et {bound}.")
+            if errors:
+                return Response({'detail': ' • '.join(errors)}, status=status.HTTP_400_BAD_REQUEST)
 
             if changed:
                 try:
@@ -551,6 +599,14 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
 
         return Election.objects.none()
 
+    def create(self, request, *args, **kwargs):
+        response = super().create(request, *args, **kwargs)
+        generated = getattr(self, '_generated_defaults', None)
+        if generated and response.status_code == status.HTTP_201_CREATED:
+            response.data['generated_station_keys'] = generated['station_keys']
+            response.data['generated_bureau_keys'] = generated['bureau_keys']
+        return response
+
     def perform_create(self, serializer):
         institution = get_object_or_404(Institution, user=self.request.user)
         # Suppression de la vérification : permettre aux institutions de créer des élections immédiatement.
@@ -579,6 +635,18 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
         logger = logging.getLogger(__name__)
 
         save_kwargs = {'institution': institution}
+        # Appliquer les valeurs par défaut de l'institution pour les champs non fournis
+        for field, attr in (
+            ('scrutin_type', 'default_scrutin_type'),
+            ('majority_threshold', 'default_majority_threshold'),
+            ('advance_threshold', 'default_advance_threshold'),
+            ('registration_mode', 'default_registration_mode'),
+            ('registration_fields', 'default_registration_fields'),
+        ):
+            if field not in self.request.data:
+                save_kwargs[field] = getattr(institution, attr)
+        if 'registration_mode' not in self.request.data:
+            save_kwargs['restrict_voters'] = institution.default_registration_mode == 'open'
         open_immediately = bool(self.request.data.get('open_immediately'))
 
         # Journaliser les valeurs de la requête entrante pour le debug (temporaire)
@@ -604,8 +672,32 @@ class ElectionViewSet(ElectionPaperMixin, ElectionFieldMixin, ElectionRegistrati
 
         # Sauvegarder et journaliser l'état de l'élection créée pour le debug
         serializer.save(**save_kwargs)
+        created = serializer.instance
+
+        # Créer automatiquement les postes et bureaux définis dans les paramètres de l'institution.
+        # Les clés ne sont jamais stockées en clair : elles ne sont renvoyées qu'ici, une seule fois.
+        generated = {'station_keys': [], 'bureau_keys': []}
+        for i in range(min(institution.default_station_count, 100)):
+            name = f'Poste {i + 1}'
+            key = generate_field_key()
+            FieldAccount.objects.create(election=created, kind='station', name=name, key_hash=hash_field_key(key))
+            generated['station_keys'].append({'name': name, 'key': key})
+            AuditLog.objects.create(action='station_created', actor=self.request.user.username,
+                                    detail={'election_id': created.id, 'station': name})
+        for i in range(min(institution.default_bureau_count, 200)):
+            name = f'Bureau {i + 1}'
+            bureau = PaperBureau.objects.create(election=created, name=name, round=created.current_round or 1)
+            keys = {}
+            for slot in (1, 2):
+                key = generate_field_key()
+                FieldAccount.objects.create(election=created, kind='bureau', name=f'Opérateur {slot} — {name}',
+                                            key_hash=hash_field_key(key), bureau=bureau, slot=slot)
+                keys[str(slot)] = key
+                AuditLog.objects.create(action='paper_bureau_created', actor=self.request.user.username,
+                                        detail={'election_id': created.id, 'bureau': name})
+            generated['bureau_keys'].append({'name': name, 'keys': keys})
+        self._generated_defaults = generated
         try:
-            created = serializer.instance
             # compute serializer-level is_open for the created instance
             ser = ElectionSerializer(created, context={'request': self.request})
             is_open_val = ser.data.get('is_open')

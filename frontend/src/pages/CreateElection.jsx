@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createElection } from '../services/api';
+import { createElection, getMyInstitution } from '../services/api';
 import { Alert } from '../components/FormComponents';
 import { LoadingButton } from '../components/Loading';
 
@@ -10,6 +10,14 @@ export default function CreateElection() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [generated, setGenerated] = useState(null);
+
+  useEffect(() => {
+    getMyInstitution().then((r) => {
+      const d = r.data || {};
+      if (d.default_scrutin_type) setForm((f) => ({ ...f, scrutin_type: d.default_scrutin_type }));
+    }).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -33,11 +41,12 @@ export default function CreateElection() {
         false
       );
       const created = resp.data || {};
+      setGenerated({
+        id: created.id,
+        stations: created.generated_station_keys || [],
+        bureaus: created.generated_bureau_keys || [],
+      });
       setSuccess('Élection créée avec succès.');
-      setTimeout(() => {
-        if (created.id) navigate(`/institution/election/${created.id}`);
-        else navigate('/institution/dashboard');
-      }, 700);
     } catch (err) {
       setError(err.response?.data?.detail || 'Impossible de créer l\'élection.');
     } finally {
@@ -109,6 +118,27 @@ export default function CreateElection() {
             </div>
           </div>
         </form>
+
+        {generated && (generated.stations.length > 0 || generated.bureaus.length > 0) && (
+          <div className="keys-generated">
+            <h3>Clés générées — à conserver maintenant</h3>
+            <p className="muted">Ces clés ne seront plus affichées. Distribuez-les aux agents concernés.</p>
+            {generated.stations.map((s) => (
+              <div className="keys-generated__row" key={s.name}>
+                <span>{s.name}</span><code>{s.key}</code>
+                <button type="button" className="btn-secondary btn-small" onClick={() => navigator.clipboard?.writeText(s.key)}>Copier</button>
+              </div>
+            ))}
+            {generated.bureaus.map((b) => (
+              <div className="keys-generated__row" key={b.name}>
+                <span>{b.name}</span>
+                <code>Opérateur 1 : {b.keys['1']} · Opérateur 2 : {b.keys['2']}</code>
+                <button type="button" className="btn-secondary btn-small" onClick={() => navigator.clipboard?.writeText(`Opérateur 1 : ${b.keys['1']}\nOpérateur 2 : ${b.keys['2']}`)}>Copier</button>
+              </div>
+            ))}
+            <button type="button" className="btn-primary" onClick={() => navigate(`/institution/election/${generated.id}`)}>Continuer vers l'élection</button>
+          </div>
+        )}
       </div>
     </div>
   );

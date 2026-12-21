@@ -10,6 +10,14 @@ from django.db.models import Q
 from django.contrib.auth.models import User
 
 
+def default_registration_fields():
+    # Par défaut : matricule (clé unique, sert à la connexion) + nom
+    return [
+        {'key': 'identifier', 'label': 'Matricule', 'type': 'text', 'required': True, 'login': True},
+        {'key': 'name', 'label': 'Nom complet', 'type': 'text', 'required': True, 'login': False},
+    ]
+
+
 class Institution(models.Model):
     """Représente une organisation (école, entreprise, etc.) qui organise des élections."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='institution')
@@ -25,20 +33,26 @@ class Institution(models.Model):
     # en plus de son matricule pour se connecter : un matricule seul n'est pas secret.
     require_voter_code = models.BooleanField(default=False)
 
+    # ---- Valeurs par défaut appliquées aux nouvelles élections de l'institution ----
+    default_registration_mode = models.CharField(
+        max_length=10, default='closed',
+        choices=[('closed', 'Liste fermée'), ('hybrid', 'Liste + lien'), ('open', 'Inscription libre')],
+    )
+    default_registration_fields = models.JSONField(default=default_registration_fields, blank=True)
+    default_scrutin_type = models.CharField(max_length=40, default='majoritaire_1tour')
+    default_majority_threshold = models.DecimalField(max_digits=5, decimal_places=2, default=50.00)
+    default_advance_threshold = models.DecimalField(max_digits=5, decimal_places=2, default=0.00)
+    # Nombre de postes de vote et de bureaux papier créés automatiquement à la création d'une élection.
+    # Les clés générées sont renvoyées une seule fois au créateur.
+    default_station_count = models.PositiveSmallIntegerField(default=0)
+    default_bureau_count = models.PositiveSmallIntegerField(default=0)
+
     def __str__(self):
         return self.name
 
 
 def new_slug():
     return secrets.token_urlsafe(8).replace('_', 'x').replace('-', 'y')[:11]
-
-
-def default_registration_fields():
-    # Par défaut : matricule (clé unique, sert à la connexion) + nom
-    return [
-        {'key': 'identifier', 'label': 'Matricule', 'type': 'text', 'required': True, 'login': True},
-        {'key': 'name', 'label': 'Nom complet', 'type': 'text', 'required': True, 'login': False},
-    ]
 
 
 class Election(models.Model):

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail } from '../services/api';
+import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail, importVoters, importVotersPreview } from '../services/api';
 import { Card, Alert, Modal } from '../components/FormComponents';
 import ElectionReminders from '../components/ElectionReminders';
 import RegistrationSettings from '../components/RegistrationSettings';
@@ -60,6 +60,10 @@ export default function ManageElection() {
   const [extendLoading, setExtendLoading] = useState(false);
   const [updateLoading, setUpdateLoading] = useState(false);
   const [extendError, setExtendError] = useState('');
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [importLoading, setImportLoading] = useState(false);
+  const [importResult, setImportResult] = useState(null);
+  const [previewResult, setPreviewResult] = useState(null);
 
   
 
@@ -145,6 +149,35 @@ export default function ManageElection() {
       setError(await errorDetail(err, 'Impossible de mettre à jour l\'élection.'));
     } finally {
       setUpdateLoading(false);
+    }
+  };
+
+  const handleFileChange = (e) => {
+    setImportResult(null);
+    setPreviewResult(null);
+    const file = e.target.files?.[0] || null;
+    setSelectedFile(file);
+    if (file) {
+      importVotersPreview(localStorage.getItem('institution_id'), file, electionId)
+        .then((resp) => setPreviewResult(resp.data))
+        .catch((err) => setError(err.response?.data?.detail || 'Impossible d\'analyser le fichier.'));
+    }
+  };
+
+  const handleImportSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedFile) { setError('Veuillez sélectionner un fichier CSV ou XLSX.'); return; }
+    setImportLoading(true);
+    setError('');
+    try {
+      const resp = await importVoters(localStorage.getItem('institution_id'), selectedFile, electionId);
+      setImportResult(resp.data);
+      await loadData();
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Erreur lors de l\'import.');
+    } finally {
+      setImportLoading(false);
+      setSelectedFile(null);
     }
   };
 
@@ -405,6 +438,34 @@ export default function ManageElection() {
           et les candidats ne peuvent plus changer. Seules la prolongation de la clôture (avec motif) et la fermeture restent possibles.
         </Alert>
       )}
+
+      <section className="dash-tool-card" style={{ marginBottom: 18 }}>
+        <div className="dash-tool-card__head">
+          <div>
+            <h3>Importer des électeurs</h3>
+            <p>CSV / Excel — prévisualisation après sélection. Les électeurs sont ajoutés à cette élection.</p>
+          </div>
+          <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
+        </div>
+        <input
+          className="dash-file"
+          key={selectedFile ? selectedFile.name : 'file-input'}
+          type="file"
+          accept=".csv, .xlsx, .xls"
+          onChange={handleFileChange}
+        />
+        {(importLoading || importResult || previewResult) && (
+          <div className="dash-import-feedback">
+            {importLoading && <span className="dash-import-feedback__spin" role="status">Traitement du fichier…</span>}
+            {importResult && <span className="dash-import-feedback__ok">{(importResult.created || 0)} créés • {(importResult.updated || 0)} mis à jour</span>}
+            {previewResult && <span className="dash-import-feedback__preview">{previewResult.total_rows} lignes • {previewResult.eligible} valides • {previewResult.invalid} invalides</span>}
+          </div>
+        )}
+        <div className="dash-tool-card__actions">
+          <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…">Importer</LoadingButton>
+          <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} disabled={!selectedFile}>Annuler</button>
+        </div>
+      </section>
 
       <RegistrationSettings election={election} />
       <StationsPanel election={election} />

@@ -17,7 +17,12 @@ class InstitutionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Institution
-        fields = ('id', 'user', 'name', 'description', 'created_at', 'is_verified')
+        fields = (
+            'id', 'user', 'name', 'description', 'created_at', 'is_verified', 'require_voter_code',
+            'default_registration_mode', 'default_registration_fields', 'default_scrutin_type',
+            'default_majority_threshold', 'default_advance_threshold',
+            'default_station_count', 'default_bureau_count',
+        )
         read_only_fields = ('created_at',)
 
 
