@@ -1379,3 +1379,21 @@ button:disabled, .button:disabled {
   overflow-wrap: anywhere;
 }
 .share-card__poster { align-self: flex-start; }
+
+/* Paramètres : disposition en grille équilibrée */
+.settings-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; margin-top: 0; }
+.settings-grid > :nth-child(1) { grid-column: span 4; order: 1; }
+.settings-grid > :nth-child(2) { grid-column: span 3; order: 3; }
+.settings-grid > :nth-child(3) { grid-column: span 3; order: 4; }
+.settings-grid > :nth-child(4) { grid-column: span 2; order: 2; }
+.settings-grid > :nth-child(5) { grid-column: span 6; order: 5; }
+.settings-grid .settings-card { margin-bottom: 0; }
+@media (max-width: 900px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  .settings-grid > * { grid-column: 1 / -1; }
+}
+
+/* En-tête élection : titre en haut à droite, face au bouton Retour */
+.manage-hero__right { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; min-width: 0; }
+.manage-hero__right .page-title { margin: 0; }
+.manage-hero__right .manage-hero__meta { justify-content: flex-end; }

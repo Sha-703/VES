@@ -160,6 +160,7 @@ export default function InstitutionSettings() {
       {error && <Alert type="error">{error}</Alert>}
       {success && <Alert type="success">{success}</Alert>}
 
+      <div className="settings-grid">
       <section className="settings-card settings-links">
         <div className="settings-card__head">
           <h2>Liens d'inscription des électeurs</h2>
@@ -187,8 +188,6 @@ export default function InstitutionSettings() {
         )}
       </section>
 
-      <div className="settings-grid" style={{ marginTop: 16 }}>
-        <div className="settings-main">
         <section className="settings-card">
           <div className="settings-card__head">
             <h2>Identité de l'institution</h2>
@@ -243,9 +242,7 @@ export default function InstitutionSettings() {
             </FormContainer>
           ) : <LoadingBlock message="Chargement…" />}
         </section>
-        </div>
 
-        <div className="settings-side">
           <section className="settings-card">
             <div className="settings-card__head">
               <h2>Sécurité du vote</h2>
@@ -279,7 +276,6 @@ export default function InstitutionSettings() {
               <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique des imports</button>
             </div>
           </section>
-        </div>
       </div>
     </div>
   );
