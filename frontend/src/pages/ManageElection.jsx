@@ -1,14 +1,19 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection } from '../services/api';
+import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail } from '../services/api';
 import { Card, Alert, Modal } from '../components/FormComponents';
+import ElectionReminders from '../components/ElectionReminders';
+import RegistrationSettings from '../components/RegistrationSettings';
+import StationsPanel from '../components/StationsPanel';
+import PaperResultsPanel from '../components/PaperResultsPanel';
+import ElectionAuditLog from '../components/ElectionAuditLog';
 
 const styles = {
   container: { padding: 24, maxWidth: 1100, margin: '16px auto 48px', background: '#fff', borderRadius: 12, boxShadow: '0 6px 20px rgba(15,23,42,0.06)' },
   headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 20 },
   headerRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 260 },
   metricsGroup: { display: 'flex', gap: 12, marginTop: 10 },
-  metricCardSmall: { background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #eef2f7', textAlign: 'center', minWidth: 120 },
+  metricCardSmall: { background: '#f8fafc', padding: '10px 12px', borderRadius: 10, border: '1px solid #eef2f7', textAlign: 'center' },
   backBtn: { padding: '8px 14px', background: '#f3f4f6', color: '#111827', borderRadius: 8, border: 'none', cursor: 'pointer' },
   tabs: { display: 'flex', gap: 8, marginBottom: 18 },
   tab: { padding: '8px 14px', borderRadius: 8, background: '#eee', border: 'none', cursor: 'pointer', color: '#333' },
@@ -38,6 +43,7 @@ export default function ManageElection() {
   const [lastUpdated, setLastUpdated] = useState(null);
   const pollRef = useRef(null);
   const [voterSearch, setVoterSearch] = useState('');
+  const [voterLimit, setVoterLimit] = useState(25);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({ title: '', description: '' });
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -48,6 +54,10 @@ export default function ManageElection() {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
   const [openLoading, setOpenLoading] = useState(false);
+  const [extendOpen, setExtendOpen] = useState(false);
+  const [extendForm, setExtendForm] = useState({ end: '', reason: '' });
+  const [extendLoading, setExtendLoading] = useState(false);
+  const [extendError, setExtendError] = useState('');
 
   
 
@@ -61,14 +71,18 @@ export default function ManageElection() {
   }, []);
 
   // Chargement initial + actualisation toutes les 5 secondes pour mettre à jour les données
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (initial = false) => {
     try {
       const res = await getElection(electionId);
       setElection(res.data);
       setBallots(res.data.ballots || []);
-      setEditForm({ title: res.data.title, description: res.data.description });
-      const vot = await getVoters();
-      setVoters(vot.data || []);
+      // formulaire et liste d'électeurs : chargés une seule fois (sinon l'actualisation écrasait la saisie
+      // en cours et rechargeait toute la liste d'électeurs toutes les 5 secondes)
+      if (initial) {
+        setEditForm({ title: res.data.title, description: res.data.description });
+        const vot = await getVoters();
+        setVoters(vot.data || []);
+      }
       setError('');
       setLastUpdated(new Date());
     } catch (err) {
@@ -79,11 +93,12 @@ export default function ManageElection() {
 
   // Chargement initial + sondage toutes les 5 secondes pour actualiser les données
   useEffect(() => {
-    loadData();
+    loadData(true);
     if (pollRef.current) clearInterval(pollRef.current);
+    // actualisation toutes les 10 s, uniquement quand l'onglet est visible
     pollRef.current = setInterval(() => {
-      loadData();
-    }, 5000);
+      if (!document.hidden) loadData(false);
+    }, 10000);
 
     return () => {
       if (pollRef.current) {
@@ -108,7 +123,7 @@ export default function ManageElection() {
       // petit délai puis navigation
       setTimeout(() => navigate('/institution/dashboard'), 700);
     } catch (err) {
-      setError(err.response?.data?.detail || 'Impossible de supprimer l\'élection.');
+      setError(await errorDetail(err, 'Impossible de supprimer l\'élection.'));
     } finally {
       setDeleteLoading(false);
       setDeleteModalOpen(false);
@@ -124,7 +139,37 @@ export default function ManageElection() {
       setSuccessMessage('Élection mise à jour.');
       await loadData();
     } catch (err) {
-      setError(err.response?.data?.detail || 'Impossible de mettre à jour l\'élection.');
+      setError(await errorDetail(err, 'Impossible de mettre à jour l\'élection.'));
+    }
+  };
+
+  // Format attendu par <input type="datetime-local"> (heure locale)
+  const toLocalInput = (iso) => {
+    const d = new Date(iso);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 16);
+  };
+
+  const openExtend = () => {
+    setExtendError('');
+    setExtendForm({ end: election?.end ? toLocalInput(election.end) : '', reason: '' });
+    setExtendOpen(true);
+  };
+
+  const handleExtend = async (e) => {
+    e.preventDefault();
+    setExtendError('');
+    if (!extendForm.end) { setExtendError('Choisissez la nouvelle date de clôture.'); return; }
+    setExtendLoading(true);
+    try {
+      await updateElection(electionId, { end: new Date(extendForm.end).toISOString(), extension_reason: extendForm.reason });
+      setExtendOpen(false);
+      setSuccessMessage('Clôture prolongée. Le motif a été enregistré dans le journal d\'audit.');
+      await loadData(false);
+    } catch (err) {
+      setExtendError(await errorDetail(err, 'Prolongation impossible.'));
+    } finally {
+      setExtendLoading(false);
     }
   };
 
@@ -176,15 +221,18 @@ export default function ManageElection() {
     return <div style={{ padding: 40, textAlign: 'center' }}>Chargement…</div>;
   }
 
+  const filteredVoters = voters.filter(v => !voterSearch || `${v.name} ${v.identifier}`.toLowerCase().includes(voterSearch.toLowerCase()));
+
   return (
-    <div style={styles.container}>
-      <div style={styles.headerRow}>
-        <div>
+    <div className="page-wrap">
+      <div className="page-head">
+        <div className="page-head__main">
           <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
-          <h1 style={{ display: 'inline-block', marginLeft: 12 }}>{election.title}</h1>
+          <h1 className="page-title">{election.title}</h1>
+          {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
           <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
         </div>
-        <div style={styles.headerRight}>
+        <div className="page-head__side">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {lastUpdated && (
                 <div style={{ fontSize: 12, color: '#444' }}>Dernière mise à jour: <strong>{lastUpdated.toLocaleTimeString()}</strong></div>
@@ -201,7 +249,7 @@ export default function ManageElection() {
             </div>
           </div>
 
-          <div style={styles.metricsGroup}>
+          <div className="stat-row">
             <div style={styles.metricCardSmall}>
               <div style={{ fontSize: 12, color: '#6b7280' }}>Total votants</div>
               <div style={{ fontSize: 18, fontWeight: 700 }}>{voters.length}</div>
@@ -212,7 +260,7 @@ export default function ManageElection() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10, minWidth: 180 }}>
+          <div className="action-stack">
             { /* Open/Close election button */ }
             {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? (
               <button className="btn-danger" style={{ width: '100%' }} disabled={openLoading} onClick={async () => {
@@ -300,10 +348,12 @@ export default function ManageElection() {
             {/* show operation feedback */}
             {successMessage && <div style={{ marginTop: 8 }}><Alert type="success">{successMessage}</Alert></div>}
             {error && <div style={{ marginTop: 8 }}><Alert type="error">{error}</Alert></div>}
-            <button className="btn-secondary" style={{ width: '100%' }} onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
-            <button className="btn-primary" style={{ width: '100%' }} onClick={() => setEditModalOpen(true)}>Modifier</button>
-            <button className="btn-danger" style={{ width: '100%' }} onClick={handleDeleteElection}>Supprimer</button>
-            <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
+            <button className="btn-primary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
+            <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
+            <button className="btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
+            {election.end && <button className="btn-secondary" onClick={openExtend}>Prolonger la clôture</button>}
+            {/* action destructrice : en dernier et à l'écart pour éviter un appui par erreur */}
+            <button className="btn-danger" style={{ marginTop: 14 }} onClick={handleDeleteElection}>Supprimer l'élection</button>
 
 
             <Modal title="Modifier l'élection" open={editModalOpen} onClose={() => setEditModalOpen(false)}>
@@ -313,6 +363,21 @@ export default function ManageElection() {
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
                   <button type="button" className="btn-secondary" onClick={() => setEditModalOpen(false)}>Annuler</button>
                   <button type="submit" className="btn-success">Enregistrer</button>
+                </div>
+              </form>
+            </Modal>
+
+            <Modal title="Prolonger la clôture" open={extendOpen} onClose={() => setExtendOpen(false)}>
+              <form onSubmit={handleExtend} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <p style={{ margin: 0 }}>Une prolongation est exceptionnelle : elle est justifiée et enregistrée dans le journal d'audit.</p>
+                {extendError && <Alert type="error">{extendError}</Alert>}
+                <label htmlFor="extend-end">Nouvelle date et heure de clôture</label>
+                <input id="extend-end" type="datetime-local" value={extendForm.end} min={election?.end ? toLocalInput(election.end) : undefined} onChange={(e) => setExtendForm((s) => ({ ...s, end: e.target.value }))} required />
+                <label htmlFor="extend-reason">Motif (obligatoire)</label>
+                <textarea id="extend-reason" rows={3} value={extendForm.reason} onChange={(e) => setExtendForm((s) => ({ ...s, reason: e.target.value }))} placeholder="Ex. : coupure internet sur le campus ce matin" required minLength={5} />
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                  <button type="button" className="btn-secondary" onClick={() => setExtendOpen(false)}>Annuler</button>
+                  <button type="submit" className="btn-primary" disabled={extendLoading}>{extendLoading ? 'Enregistrement…' : 'Prolonger'}</button>
                 </div>
               </form>
             </Modal>
@@ -327,20 +392,34 @@ export default function ManageElection() {
 
           </div>
         </div>
+      </div>
+
+      {election.locked && (
+        <Alert type="info">
+          🔒 <strong>Élection verrouillée.</strong> Elle est ouverte ou a déjà reçu des votes : le type de scrutin, les seuils, la date de début
+          et les candidats ne peuvent plus changer. Seules la prolongation de la clôture (avec motif) et la fermeture restent possibles.
+        </Alert>
+      )}
+
+      <RegistrationSettings election={election} />
+      <StationsPanel election={election} />
+      <PaperResultsPanel election={election} />
+      <ElectionReminders election={election} />
+      <ElectionAuditLog electionId={electionId} />
 
       {/* Votants tab removed per UX request; voters list shown by default */}
 
       {activeTab === 'voters' && (
         <div style={styles.section}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+          <div className="toolbar">
             <h2 style={{ margin: 0 }}>Votants — {voters.length}</h2>
-            <div style={{ display: 'flex', gap: 8 }}>
-                <input placeholder="Rechercher par nom ou identifiant…" value={voterSearch} onChange={(e) => setVoterSearch(e.target.value)} style={{ padding: 8, borderRadius: 8, border: '1px solid #ddd', minWidth: 260 }} />
+            <div className="toolbar__controls">
+                <input aria-label="Rechercher un votant" placeholder="Rechercher par nom ou identifiant…" value={voterSearch} onChange={(e) => { setVoterSearch(e.target.value); setVoterLimit(25); }} />
                 <button className="btn-secondary" onClick={() => exportVotersCSV()} >Exporter CSV</button>
               </div>
           </div>
 
-          <div style={{ overflowX: 'auto', background: 'white', border: '1px solid #eee', borderRadius: 8 }}>
+          <div className="table-scroll">
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', borderBottom: '1px solid #f1f1f1' }}>
@@ -350,7 +429,7 @@ export default function ManageElection() {
                 </tr>
               </thead>
               <tbody>
-                {voters.filter(v => !voterSearch || `${v.name} ${v.identifier}`.toLowerCase().includes(voterSearch.toLowerCase())).map((v, i) => (
+                {filteredVoters.slice(0, voterLimit).map((v, i) => (
                   <tr key={v.id} style={{ borderBottom: '1px solid #fafafa', background: i % 2 === 0 ? '#fff' : '#fbfbfb', ...styles.tableRow }}>
                     <td style={{ padding: 10 }}>{v.identifier}</td>
                     <td style={{ padding: 10 }}>{v.name || '—'}</td>
@@ -361,9 +440,16 @@ export default function ManageElection() {
               </tbody>
             </table>
           </div>
+          {filteredVoters.length > voterLimit && (
+            <div style={{ textAlign: 'center', marginTop: 12 }}>
+              <button className="btn-secondary" onClick={() => setVoterLimit((n) => n + 25)}>
+                Afficher plus ({filteredVoters.length - voterLimit} restants)
+              </button>
+            </div>
+          )}
+          {filteredVoters.length === 0 && <p style={{ textAlign: 'center', color: '#6b7280' }}>Aucun votant ne correspond à la recherche.</p>}
         </div>
       )}
-    </div>
     </div>
   );
 }

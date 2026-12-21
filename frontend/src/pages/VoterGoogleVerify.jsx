@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { FormContainer, Alert, FormField } from '../components/FormComponents';
+import AuthLayout from '../components/AuthLayout';
 import { voterLogin } from '../services/api';
 
 export default function VoterGoogleVerify() {
@@ -13,6 +14,7 @@ export default function VoterGoogleVerify() {
   const identifier = localStorage.getItem('voter_identifier'); // Utilise le matricule réel
   const email = localStorage.getItem('voter_email');
   const voter_id = localStorage.getItem('voter_id');
+  const accessCode = sessionStorage.getItem('voter_access_code'); // saisi à l'étape précédente (si exigé)
 
   useEffect(() => {
     if (!voter_id || voter_id === 'undefined' || voter_id === 'null') {
@@ -26,8 +28,11 @@ export default function VoterGoogleVerify() {
     setError('');
     try {
       // On envoie le token Google au backend pour vérification
-      const res = await voterLogin(identifier, institution_id, credentialResponse.credential, email);
-      if (res.data.token) localStorage.setItem('token', res.data.token);
+      const res = await voterLogin(identifier, institution_id, credentialResponse.credential, email, accessCode);
+      // Cette connexion renouvelle le token : on mémorise le NOUVEAU token électeur
+      // (et surtout pas dans la clé 'token', réservée à l'institution).
+      if (res.data.token) localStorage.setItem('voter_token', res.data.token);
+      sessionStorage.removeItem('voter_access_code');
       navigate('/voter/ballots');
     } catch (err) {
       setError(err.response?.data?.detail || 'Erreur lors de la vérification Google.');
@@ -41,7 +46,8 @@ export default function VoterGoogleVerify() {
   };
 
   return (
-    <FormContainer title="Vérification Google" submitText={null} loading={loading}>
+    <AuthLayout>
+    <FormContainer title="Vérification Google" submitText={null} loading={loading} fullScreen>
       {error && <Alert type="error">{error}</Alert>}
       <div style={{ margin: '20px 0', textAlign: 'center' }}>
         <GoogleLogin
@@ -54,5 +60,6 @@ export default function VoterGoogleVerify() {
         </div>
       </div>
     </FormContainer>
+    </AuthLayout>
   );
 }

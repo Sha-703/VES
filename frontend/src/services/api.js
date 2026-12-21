@@ -15,36 +15,125 @@ const api = axios.create({
   timeout: 30000, // Augmenté à 30s pour les appels lents
 });
 
-// Cache simple pour les résultats de login (évite les requêtes répétées)
-const loginCache = {
-  institution: null,
-  voter: null,
-  expiresAt: 0,
+// ---------------------------------------------------------------------------
+// Jetons : /votes/ utilise le token de l'électeur, tout le reste celui de l'institution.
+// ---------------------------------------------------------------------------
+const isVoterUrl = (url = '') => url.includes('/votes/');
+const isStationUrl = (url = '') => url.includes('/station/');
+const isBureauUrl = (url = '') => url.includes('/bureau/');
+const tokenKeyFor = (url = '') => (isStationUrl(url) ? 'station_token' : isBureauUrl(url) ? 'bureau_token' : isVoterUrl(url) ? 'voter_token' : 'token');
+
+// ---------------------------------------------------------------------------
+// Serveur lent (hébergement gratuit Render qui « s'endort ») : après 4 s sans réponse on prévient
+// l'utilisateur via un évènement écouté par <ServerStatusBanner />.
+// ---------------------------------------------------------------------------
+const SLOW_AFTER_MS = 4000;
+let slowRequests = 0;
+const emit = (name) => {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(name));
+};
+const finishTimer = (config) => {
+  const meta = config && config.__timing;
+  if (!meta) return;
+  clearTimeout(meta.timer);
+  if (meta.slow) {
+    meta.slow = false;
+    slowRequests = Math.max(0, slowRequests - 1);
+    if (slowRequests === 0) emit('ves:slow-end');
+  }
+  config.__timing = null;
 };
 
-// Ajoute le token aux requêtes si disponible
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+  const token = localStorage.getItem(tokenKeyFor(config.url));
   // Attache le token uniquement s'il est non vide (évite d'envoyer 'null'/'undefined')
   if (token && token !== 'null' && token !== 'undefined') {
     config.headers.Authorization = `Token ${token}`;
   }
+  const meta = { slow: false };
+  meta.timer = setTimeout(() => {
+    meta.slow = true;
+    slowRequests += 1;
+    emit('ves:slow');
+  }, SLOW_AFTER_MS);
+  config.__timing = meta;
   return config;
 });
 
-// Intercepteur de réponse pour gérer l'absence ou l'invalidité du token
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      const requestUrl = error.config?.url || '';
-      const isAuthFlow = requestUrl.includes('/auth/institution/login/') || requestUrl.includes('/auth/voter/login/') || requestUrl.includes('/auth/institution/register/') || requestUrl.includes('/auth/voter/verify_email/');
+// ---------------------------------------------------------------------------
+// Session expirée : on mémorise la raison pour l'afficher sur la page de connexion.
+// ---------------------------------------------------------------------------
+const SESSION_FLAG = 'ves_session_expired';
+export const consumeSessionExpired = (kind) => {
+  try {
+    const flag = sessionStorage.getItem(SESSION_FLAG);
+    if (flag === kind) {
+      sessionStorage.removeItem(SESSION_FLAG);
+      return true;
+    }
+  } catch (e) { /* stockage indisponible */ }
+  return false;
+};
+const markSessionExpired = (kind) => {
+  try { sessionStorage.setItem(SESSION_FLAG, kind); } catch (e) { /* ignoré */ }
+};
 
-      // Nettoie le token pour forcer la reconnexion
-      localStorage.removeItem('token');
-      // Redirige vers la page de connexion institution si possible
-      if (!isAuthFlow && typeof window !== 'undefined' && window.location.pathname !== '/institution/login') {
-        window.location.href = '/';
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const MAX_RETRIES = 2;
+
+api.interceptors.response.use(
+  (response) => {
+    finishTimer(response.config);
+    return response;
+  },
+  async (error) => {
+    const config = error.config;
+    finishTimer(config);
+
+    // Relance automatique des LECTURES (GET) uniquement : serveur qui se réveille (502/503/504, timeout, coupure réseau).
+    // Jamais les POST (un vote ne doit pas être renvoyé deux fois par le client).
+    const isGet = config && (config.method || 'get').toLowerCase() === 'get';
+    const transient = !error.response || [502, 503, 504].includes(error.response.status);
+    if (isGet && transient && (config.__retries || 0) < MAX_RETRIES) {
+      config.__retries = (config.__retries || 0) + 1;
+      await sleep(1500 * config.__retries);
+      return api(config);
+    }
+
+    if (error.response && error.response.status === 401) {
+      const requestUrl = config?.url || '';
+      // connexions et inscriptions (institution, électeur, lien public d'un vote) : un 401 y signifie « identifiants incorrects », pas « session expirée »
+      const isAuthFlow = requestUrl.includes('/login/') || requestUrl.includes('/register/') || requestUrl.includes('/verify_email/');
+
+      if (isBureauUrl(requestUrl)) {
+        localStorage.removeItem('bureau_token');
+        if (typeof window !== 'undefined') window.location.hash = '#/bureau';
+        return Promise.reject(error);
+      }
+
+      if (isStationUrl(requestUrl)) {
+        // Session du poste expirée : on revient à l'écran de saisie de la clé
+        localStorage.removeItem('station_token');
+        if (typeof window !== 'undefined') window.location.hash = '#/station';
+        return Promise.reject(error);
+      }
+
+      if (isVoterUrl(requestUrl)) {
+        // Session électeur expirée ou invalide : on nettoie et on renvoie vers la connexion électeur
+        localStorage.removeItem('voter_token');
+        localStorage.removeItem('voter_id');
+        markSessionExpired('voter');
+        if (typeof window !== 'undefined') window.location.hash = '#/voter/login';
+        return Promise.reject(error);
+      }
+
+      if (!isAuthFlow) {
+        // Session institution expirée : on nettoie et on renvoie vers la connexion institution
+        localStorage.removeItem('token');
+        markSessionExpired('institution');
+        if (typeof window !== 'undefined' && window.location.hash !== '#/institution/login') {
+          window.location.hash = '#/institution/login';
+        }
       }
     }
     return Promise.reject(error);
@@ -66,10 +155,11 @@ export const institutionLogin = (institution_name, password) =>
 
 // Authentification Votant
 // Ajout du token Google et de l'email pour la vérification OAuth
-export const voterLogin = (identifier, institution_id, google_token = null, email = null) => {
+export const voterLogin = (identifier, institution_id, google_token = null, email = null, access_code = null) => {
   const data = { identifier, institution_id };
   if (google_token) data.google_token = google_token;
   if (email) data.email = email;
+  if (access_code) data.access_code = access_code;
   return api.post('/auth/voter/login/', data);
 };
 
@@ -101,19 +191,20 @@ export const getElection = (id) => {
   return api.get(`/elections/${id}/`, { params });
 };
 
-export const getElectionResults = (id) =>
-  api.get(`/elections/${id}/results/`);
+export const getElectionResults = (id, round = null) =>
+  api.get(`/elections/${id}/results/`, { params: round ? { round } : {} });
 
-export const getElectionTimeline = (id, { unit = 'minute', start = null, end = null } = {}) => {
+export const getElectionTimeline = (id, { unit = 'minute', start = null, end = null, round = null } = {}) => {
   const params = {};
+  if (round) params.round = round;
   if (unit) params.unit = unit;
   if (start) params.start = start;
   if (end) params.end = end;
   return api.get(`/elections/${id}/timeline/`, { params });
 };
 
-export const advanceToRound2 = (electionId, { start = null, end = null, title = null, open_immediately = false, create_new_election = false, qualified_candidate_ids = null } = {}) =>
-  api.post(`/elections/${electionId}/advance_to_round2/`, { start, end, title, open_immediately, create_new_election, qualified_candidate_ids });
+// Ouvre le second tour DANS LA MÊME élection : { start?, end, qualified_candidate_ids, force?, reason? }
+export const advanceToRound2 = (electionId, data = {}) => api.post(`/elections/${electionId}/advance_to_round2/`, data);
 
 export const finalizeWinner = (electionId, candidateId) =>
   api.post(`/elections/${electionId}/finalize_winner/`, { candidate_id: candidateId });
@@ -233,8 +324,10 @@ export const deleteImportFile = (institutionId, fileId) => api.post(`/institutio
 export const forceDeleteImportFile = (institutionId, fileId) => api.post(`/institutions/${institutionId}/imports/force_delete/`, { file_id: fileId });
 
 // Votes
+// L'électeur est identifié par son token (en-tête Authorization), jamais par un paramètre :
+// `voter_id` est conservé dans la signature pour compatibilité mais n'est plus envoyé.
 export const castVote = (ballot_id, candidate_id, voter_id, election_id = null) => {
-  const payload = { ballot_id, candidate_id, voter_id };
+  const payload = { ballot_id, candidate_id };
   // Inclure election_id si fourni (supporte le vote au niveau de l'élection)
   if (election_id !== null && election_id !== undefined) payload.election_id = election_id;
   return api.post('/votes/cast_vote/', payload);
@@ -242,7 +335,102 @@ export const castVote = (ballot_id, candidate_id, voter_id, election_id = null) 
 
 // Vérifie si un électeur a déjà voté dans une élection
 export const checkHasVoted = (voter_id, election_id) =>
-  api.get('/votes/has_voted/', { params: { voter_id, election_id } });
+  api.get('/votes/has_voted/', { params: { election_id } });
+
+// ---------------------------------------------------------------------------
+// Attestation de vote (électeur)
+// ---------------------------------------------------------------------------
+export const getVoteReceipt = (election_id) => api.get('/votes/receipt/', { params: { election_id } });
+export const verifyReceipt = (ref) => api.get('/receipts/verify/', { params: { ref } });
+
+// ---------------------------------------------------------------------------
+// Codes d'accès des électeurs (institution)
+// ---------------------------------------------------------------------------
+export const getCodesStatus = () => api.get('/voters/codes_status/');
+export const generateAccessCodes = (regenerate = false) => api.post('/voters/generate_codes/', { regenerate }, { responseType: 'blob' });
+export const setCodePolicy = (require_code) => api.post('/voters/set_code_policy/', { require_code });
+
+// ---------------------------------------------------------------------------
+// Procès-verbal, journal d'audit, intégrité, rappels (institution)
+// ---------------------------------------------------------------------------
+export const downloadProcesVerbal = (id) => api.get(`/elections/${id}/proces_verbal/`, { responseType: 'blob' });
+export const getElectionAudit = (id) => api.get(`/elections/${id}/audit/`);
+export const downloadElectionAuditCsv = (id) => api.get(`/elections/${id}/audit/`, { params: { export: 'csv' }, responseType: 'blob' });
+export const getElectionIntegrity = (id) => api.get(`/elections/${id}/integrity/`);
+export const getReminderStatus = (id) => api.get(`/elections/${id}/reminder_status/`);
+export const sendReminders = (id) => api.post(`/elections/${id}/send_reminders/`);
+
+// Enregistre un Blob reçu de l'API comme fichier téléchargé
+export const saveBlob = (blob, filename) => {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// Message d'erreur lisible, y compris quand la réponse d'erreur est un Blob (téléchargements)
+export const errorDetail = async (err, fallback = 'Une erreur est survenue.') => {
+  const data = err?.response?.data;
+  try {
+    if (data instanceof Blob) {
+      const text = await data.text();
+      return JSON.parse(text).detail || fallback;
+    }
+  } catch (e) { /* réponse non JSON */ }
+  if (!err?.response) return 'Impossible de joindre le serveur. Vérifiez votre connexion.';
+  if (data && typeof data === 'object') {
+    if (data.detail) return data.detail;
+    const first = Object.values(data)[0];
+    if (first) return Array.isArray(first) ? first[0] : String(first);
+  }
+  return fallback;
+};
+
+// ---------------------------------------------------------------------------
+// Poste de vote assisté
+export const stationLogin = (key) => api.post('/station/login/', { key });
+export const stationMe = () => api.get('/station/me/');
+export const stationSearch = (q) => api.get('/station/voters/', { params: { q } });
+export const stationCheckin = (voter_id, assisted = false) => api.post('/station/checkin/', { voter_id, assisted });
+export const stationCancel = (checkin_id) => api.post('/station/cancel/', { checkin_id });
+export const stationCast = (checkin_id, candidate_id) => api.post('/station/cast/', { checkin_id, candidate_id });
+export const stationBundle = () => api.get('/station/bundle/');
+export const stationSync = (data) => api.post('/station/sync/', data);
+
+// Bureau de vote papier : saisie des résultats (opérateur)
+export const bureauLogin = (key) => api.post('/bureau/login/', { key });
+export const bureauMe = () => api.get('/bureau/me/');
+export const bureauSubmit = (form) => api.post('/bureau/entry/', form);
+
+// Suivi des bureaux papier (organisateur)
+export const getPaperBureaus = (id, round = null) => api.get(`/elections/${id}/paper_bureaus/`, { params: round ? { round } : {} });
+export const createPaperBureau = (id, name) => api.post(`/elections/${id}/paper_bureaus/`, { name });
+export const updatePaperBureau = (id, data) => api.post(`/elections/${id}/paper_bureaus_update/`, data);
+export const resolvePaperBureau = (id, data) => api.post(`/elections/${id}/paper_resolve/`, data);
+export const getPaperProof = (id, entry) => api.get(`/elections/${id}/paper_proof/`, { params: { entry }, responseType: 'blob' });
+
+// Gestion des postes (organisateur)
+export const getStations = (id) => api.get(`/elections/${id}/stations/`);
+export const createStation = (id, name) => api.post(`/elections/${id}/stations/`, { name });
+export const updateStation = (id, data) => api.post(`/elections/${id}/stations_update/`, data);
+export const downloadEmargement = (id, params) => api.get(`/elections/${id}/emargement_pdf/`, { params, responseType: 'blob' });
+
+// Lien public d'un vote : informations, inscription, connexion
+// ---------------------------------------------------------------------------
+export const getPublicElection = (slug) => api.get(`/e/${slug}/`);
+export const publicRegister = (slug, fields) => api.post(`/e/${slug}/register/`, { fields });
+export const publicLogin = (slug, fields, access_code = null) => api.post(`/e/${slug}/login/`, { fields, access_code });
+
+// Réglages d'inscription et validation des inscrits (organisateur)
+export const getRegistrationConfig = (id) => api.get(`/elections/${id}/registration/`);
+export const saveRegistrationConfig = (id, data) => api.post(`/elections/${id}/registration/`, data);
+export const getRegistrations = (id, params = {}) => api.get(`/elections/${id}/registrations/`, { params });
+export const decideRegistrations = (id, ids, decision) => api.post(`/elections/${id}/registrations_decide/`, { ids, decision });
+export const downloadRegistrationsCsv = (id) => api.get(`/elections/${id}/registrations_export/`, { responseType: 'blob' });
 
 export default api;
 export { API_BASE };

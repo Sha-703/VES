@@ -32,25 +32,34 @@ export function FormField({ label, type = 'text', name, value, onChange, require
   );
 }
 
-export function FormContainer({ children, title, onSubmit, submitText = 'Soumettre', loading = false }) {
+export function FormContainer({ children, title, onSubmit, submitText = 'Soumettre', loading = false, fullScreen = false }) {
+  const content = (
+    <div className={fullScreen ? 'auth-form-card' : 'form-container'}>
+      {title && <h2 style={{ marginTop: 0 }}>{title}</h2>}
+      <form onSubmit={onSubmit}>
+        {children}
+        <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: fullScreen ? undefined : '20px' }}>
+          {loading ? 'Traitement...' : submitText}
+        </button>
+      </form>
+    </div>
+  );
+
+  if (fullScreen) {
+    return <div className="auth-form-shell">{content}</div>;
+  }
+
   return (
-    <div className="flex-center" style={{ minHeight: '100vh', padding: '20px' }}>
-      <div className="form-container">
-        {title && <h2 style={{ marginTop: 0 }}>{title}</h2>}
-        <form onSubmit={onSubmit}>
-          {children}
-          <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: '20px' }}>
-            {loading ? 'Traitement...' : submitText}
-          </button>
-        </form>
-      </div>
+    <div className="flex-center" style={{ padding: '20px' }}>
+      {content}
     </div>
   );
 }
 
 export function Alert({ type = 'info', children }) {
   const alertClass = type === 'success' ? 'alert-success' : type === 'error' ? 'alert-error' : 'alert-info';
-  return <div className={`alert ${alertClass}`}>{children}</div>;
+  // role="alert" : les lecteurs d'écran annoncent le message dès qu'il apparaît
+  return <div className={`alert ${alertClass}`} role={type === 'error' ? 'alert' : 'status'}>{children}</div>;
 }
 
 export function Card({ children, title }) {
@@ -81,24 +90,24 @@ export function Footer() {
   );
 }
 
-export function CandidateCard({ candidate, onEdit, onDelete, isLoading }) {
+export function CandidateCard({ candidate, onEdit, onDelete, isLoading, readOnly = false }) {
   return (
     <div className="candidate-card" style={{ display: 'flex', gap: 12, alignItems: 'center', padding: 12, borderRadius: 8, border: '1px solid var(--muted)', background: 'var(--card-bg)', opacity: isLoading ? 0.6 : 1, pointerEvents: isLoading ? 'none' : 'auto' }}>
       {candidate.photo ? (
-        <img src={candidate.photo.startsWith('http') || candidate.photo.startsWith('blob:') ? candidate.photo : `${API_HOST}${candidate.photo}`} alt={candidate.name} style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
+        <img src={candidate.photo.startsWith('http') || candidate.photo.startsWith('blob:') ? candidate.photo : `${API_HOST}${candidate.photo}`} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 8 }} />
       ) : (
         <div style={{ width: 64, height: 64, display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: 8, background: 'rgba(0,0,0,0.05)' }}>📷</div>
       )}
       <div style={{ flex: 1 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontWeight: 700 }}>{candidate.name}</div>
+            <div style={{ fontWeight: 700 }}>{candidate.number ? `N° ${candidate.number} — ` : ''}{candidate.name}</div>
             {candidate.position && <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>{candidate.position}</div>}
           </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-secondary" onClick={() => onEdit(candidate)} style={{ padding: '6px 8px' }} disabled={isLoading}>✏️</button>
-            <button className="btn-danger" onClick={() => onDelete(candidate)} style={{ padding: '6px 8px' }} disabled={isLoading}>🗑️</button>
-          </div>
+          {!readOnly && <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn-secondary" onClick={() => onEdit(candidate)} aria-label={`Modifier ${candidate.name}`} style={{ padding: '6px 8px', minWidth: 44 }} disabled={isLoading}>✏️</button>
+            <button className="btn-danger" onClick={() => onDelete(candidate)} aria-label={`Supprimer ${candidate.name}`} style={{ padding: '6px 8px', minWidth: 44 }} disabled={isLoading}>🗑️</button>
+          </div>}
         </div>
         {candidate.bio && <div style={{ marginTop: 8, color: 'var(--muted)', fontSize: '0.9rem' }}>{candidate.bio}</div>}
       </div>
@@ -232,23 +241,32 @@ export function CandidateForm({ initial = {}, onSubmit, onCancel, submitText = '
 export function Modal({ title, children, onClose, open = false, initialFocusRef = null }) {
   const overlayRef = React.useRef(null);
   const containerRef = React.useRef(null);
+  // `onClose` est souvent une fonction recréée à chaque rendu : on la garde dans une ref pour que la
+  // configuration de la modale (focus, clavier) ne se refasse PAS à chaque frappe dans un champ.
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const FOCUSABLE = 'button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
   React.useEffect(() => {
-    if (!open) return;
+    if (!open) return undefined;
 
     // Désactiver le scroll de la page pendant que la modale est ouverte
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const previouslyFocused = document.activeElement;
 
-    // Gestion du focus : préférer initialFocusRef, sinon focus sur le premier élément focusable
-    const focusTarget = initialFocusRef?.current || containerRef.current?.querySelector('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"])');
+    // Focus initial : élément demandé, sinon premier champ de saisie, sinon premier bouton
+    const focusTarget = initialFocusRef?.current
+      || containerRef.current?.querySelector('input, textarea, select')
+      || containerRef.current?.querySelector(FOCUSABLE);
     if (focusTarget) focusTarget.focus();
 
     const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
+      if (e.key === 'Escape') onCloseRef.current?.();
       // Piège le focus dans la modale
-      if (e.key === 'Tab') {
-        const focusable = containerRef.current.querySelectorAll('button, [href], input, textarea, select, [tabindex]:not([tabindex="-1"]');
+      if (e.key === 'Tab' && containerRef.current) {
+        const focusable = containerRef.current.querySelectorAll(FOCUSABLE);
         if (!focusable.length) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
@@ -266,8 +284,10 @@ export function Modal({ title, children, onClose, open = false, initialFocusRef 
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = originalOverflow;
+      // rend le focus à l'élément qui a ouvert la modale
+      if (previouslyFocused && typeof previouslyFocused.focus === 'function') previouslyFocused.focus();
     };
-  }, [open, onClose, initialFocusRef]);
+  }, [open, initialFocusRef]);
 
   if (!open) return null;
 
@@ -277,7 +297,7 @@ export function Modal({ title, children, onClose, open = false, initialFocusRef 
       <div className="modal-window" role="dialog" aria-modal="true" aria-label={title} ref={containerRef}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <h3 style={{ margin: 0 }}>{title}</h3>
-          <button onClick={onClose} className="btn-secondary">✕</button>
+          <button onClick={onClose} className="btn-secondary" aria-label="Fermer la fenêtre">✕</button>
         </div>
         <div>{children}</div>
       </div>

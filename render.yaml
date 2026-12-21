@@ -6,15 +6,22 @@
     branch: main
     plan: free
     startCommand: /app/entrypoint.sh
+    # Région : gardez la MÊME région que la base Neon (ex. oregon <-> aws-us-west-2).
+    region: oregon
     envVars:
+      # Les valeurs sensibles se saisissent dans le tableau de bord Render (sync: false), jamais dans ce fichier.
       - key: SECRET_KEY
-        value: "CHANGE_ME"
+        generateValue: true
       - key: DATABASE_URL
-        value: "postgres://user:pass@host:5432/dbname"
+        sync: false
       - key: DEBUG
         value: "False"
       - key: ALLOWED_HOSTS
-        value: "*"
+        value: "ves-mg2a.onrender.com"
+      - key: CORS_ALLOWED_ORIGINS
+        value: "https://vote-electronique-sur.onrender.com"
+      - key: FRONTEND_URL
+        value: "https://vote-electronique-sur.onrender.com"
 
   - type: static_site
     name: elections-frontend
@@ -24,8 +31,8 @@
     publishPath: frontend/dist
     envVars:
       - key: VITE_API_BASE_URL
-        value: "https://ves-mg2a.onrender.com/api/"
+        value: "https://ves-mg2a.onrender.com"
 
 # Notes:
-# - Replace SECRET_KEY and DATABASE_URL with secure values in the Render dashboard (do NOT store real secrets in the repo).
-# - After importing this repo into Render, update the env vars in each service to the real values (DATABASE_URL from a Managed Database, SECRET_KEY secret string, etc.).
+# - DATABASE_URL se saisit dans le tableau de bord Render (jamais dans ce fichier). Voir backend/MIGRATION_POSTGRES.md.
+# - Pour un vrai scrutin : plan payant (toujours allumé) pour le backend, et plan Neon sans mise en veille.

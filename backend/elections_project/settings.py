@@ -1,15 +1,59 @@
 
 import os
+import sys
 from pathlib import Path
 
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(path):
+    """Charge un fichier .env local (développement) sans écraser les variables déjà définies.
+
+    Sur Render, les variables viennent du tableau de bord : aucun fichier .env n'est nécessaire.
+    """
+    if not path.is_file():
+        return
+    for line in path.read_text(encoding='utf-8').splitlines():
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, _, value = line.partition('=')
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv(BASE_DIR / '.env')
+
+
+def _env_bool(name, default=False):
+    return os.environ.get(name, str(default)).strip().lower() in ('1', 'true', 'yes', 'oui')
+
+
+def _env_list(name, default):
+    return [item.strip() for item in os.environ.get(name, default).split(',') if item.strip()]
+
+
+TESTING = 'test' in sys.argv
+
+# En production, DEBUG doit être False (valeur par défaut)
+DEBUG = _env_bool('DEBUG', False)
+
+# Clé secrète : OBLIGATOIRE en production (sinon n'importe qui pourrait forger des sessions et des liens signés).
+# Générer une clé :  python -c "import secrets; print(secrets.token_urlsafe(64))"
+_INSECURE_KEYS = ('', 'dev-secret-change-me', 'CHANGE_ME')
 SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-secret-change-me')
+if SECRET_KEY in _INSECURE_KEYS and not DEBUG and not TESTING:
+    raise ImproperlyConfigured(
+        "SECRET_KEY manquante ou par défaut. Définissez une vraie clé secrète dans les variables d'environnement "
+        "(Render : onglet Environment). Pour générer une clé : python -c \"import secrets; print(secrets.token_urlsafe(64))\""
+    )
 
-# En production, DEBUG doit être False
-DEBUG = False
-
-# Définir explicitement les hôtes autorisés pour la production
-ALLOWED_HOSTS = ['ves-mg2a.onrender.com', 'localhost', '127.0.0.1']
+# Hôtes autorisés : variable ALLOWED_HOSTS (séparés par des virgules) ; Render fournit RENDER_EXTERNAL_HOSTNAME.
+ALLOWED_HOSTS = _env_list('ALLOWED_HOSTS', 'ves-mg2a.onrender.com,localhost,127.0.0.1')
+if os.environ.get('RENDER_EXTERNAL_HOSTNAME'):
+    ALLOWED_HOSTS.append(os.environ['RENDER_EXTERNAL_HOSTNAME'])
 
 # Pendant le développement local, les emails sont affichés dans la console pour rendre les liens de vérification visibles
 # Configuration des emails
@@ -87,17 +131,31 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'elections_project.wsgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# Base de données : PostgreSQL via DATABASE_URL (Neon, Render, Supabase…) ; SQLite locale si la variable est absente.
+# Pendant les tests, on n'utilise JAMAIS la base distante : SQLite, ou TEST_DATABASE_URL si on veut tester sur PostgreSQL.
+_database_url = os.environ.get('TEST_DATABASE_URL') if TESTING else os.environ.get('DATABASE_URL')
+if _database_url:
+    DATABASES = {'default': dj_database_url.parse(
+        _database_url,
+        conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '60')),  # réutilise les connexions (moins de latence)
+        conn_health_checks=True,
+    )}
+    # Avec le « pooler » de Neon (PgBouncer en mode transaction), les curseurs côté serveur ne sont pas supportés
+    if 'pooler' in (DATABASES['default'].get('HOST') or ''):
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
     }
-}
 
 AUTH_PASSWORD_VALIDATORS = []
 
-# Accélérer le hachage des mots de passe en développement local (DEBUG=True)
-if DEBUG:
+# Hachage rapide UNIQUEMENT pendant les tests. (Avant, ce réglage dépendait de DEBUG : dangereux maintenant que DEBUG se règle
+# par variable d'environnement — il aurait empêché de vérifier les mots de passe existants et affaibli les nouveaux.)
+if TESTING:
     PASSWORD_HASHERS = [
         'django.contrib.auth.hashers.MD5PasswordHasher',
     ]
@@ -134,17 +192,29 @@ else:
 # Allow sending cookies if needed (disabled by default). Configure via env var.
 CORS_ALLOW_CREDENTIALS = os.environ.get('CORS_ALLOW_CREDENTIALS', 'False').lower() in ('1', 'true', 'yes')
 # Configure CSRF trusted origins for cross-site protection (comma-separated)
-CSRF_TRUSTED_ORIGINS = [
-    'https://vote-electronique-sur.onrender.com',
-    'https://ves-mg2a.onrender.com'
-]
+CSRF_TRUSTED_ORIGINS = _env_list('CSRF_TRUSTED_ORIGINS', 'https://vote-electronique-sur.onrender.com,https://ves-mg2a.onrender.com')
 
 # REST Framework configuration
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'rest_framework.authentication.TokenAuthentication',
+        # Token DRF avec durée de vie limitée (voir AUTH_TOKEN_TTL_HOURS)
+        'elections_app.auth.ExpiringTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],
+    # Anti force-brute sur la connexion institution (par IP)
+    'DEFAULT_THROTTLE_RATES': {
+        'login': os.environ.get('LOGIN_THROTTLE_RATE', '20/min'),
+        'register': os.environ.get('REGISTER_THROTTLE_RATE', '120/min'),
+    },
+    # Nombre de proxies devant l'application (Render = 1) pour lire la vraie IP du client
+    'NUM_PROXIES': int(os.environ.get('NUM_PROXIES', '1')),
 }
+
+# Durée de validité des tokens d'API (institution et électeur)
+AUTH_TOKEN_TTL_HOURS = int(os.environ.get('AUTH_TOKEN_TTL_HOURS', '24'))
+
+# Justificatifs privés (photos des procès-verbaux papier) : jamais servis publiquement.
+# Attention : sur un hébergement à disque éphémère (Render gratuit), prévoir un stockage persistant.
+PRIVATE_MEDIA_ROOT = os.environ.get('PRIVATE_MEDIA_ROOT', str(BASE_DIR / 'private_media'))

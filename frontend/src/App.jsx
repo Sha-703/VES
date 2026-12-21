@@ -1,68 +1,125 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import { GoogleOAuthProvider } from '@react-oauth/google';
-import { HashRouter as Router, Routes, Route } from 'react-router-dom'
+import { HashRouter as Router, Routes, Route, useLocation } from 'react-router-dom'
 import logo from './assets/logo-white.svg'
-import VoterGoogleVerify from './pages/VoterGoogleVerify';
 
-// Pages
+// Pages d'entrée : chargées tout de suite (accueil et connexions)
 import Home from './pages/Home'
-import InstitutionRegister from './pages/InstitutionRegister'
 import InstitutionLogin from './pages/InstitutionLogin'
-import InstitutionDashboard from './pages/InstitutionDashboard'
-import Contact from './pages/Contact'
-import ManageElection from './pages/ManageElection'
-import ManageCandidates from './pages/ManageCandidates'
-import ElectionResults from './pages/ElectionResults'
-import ImportHistory from './pages/ImportHistory'
-import CreateElection from './pages/CreateElection'
 import VoterLogin from './pages/VoterLogin'
-import VoterElections from './pages/VoterElections'
-import VoteElection from './pages/VoteElection'
-import VoterEmailVerify from './pages/VoterEmailVerify'
 import { Footer } from './components/FormComponents'
-// ...existing code...
+import ServerStatusBanner from './components/ServerStatusBanner'
 
-function App() {
-  // Remplacez par votre vrai client ID Google OAuth
-  const GOOGLE_CLIENT_ID = '979207302038-rcoatkmnfapqvdrc746tnum8q3bvd2d2.apps.googleusercontent.com';
-  return (
-    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-      <Router>
-        <div className="app-root">
-          <header className="app-header" style={{ padding: '12px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
-            <img src={logo} alt="VES logo" style={{ height: 40 }} />
-          </header>
-          <main className="app-main" style={{ padding: 24 }}>
-            <Routes>
-              {/* Accueil */}
-              <Route path="/" element={<Home />} />
+// Autres pages : chargées à la demande (le premier affichage télécharge beaucoup moins de code,
+// ce qui compte sur les connexions lentes). La page des résultats embarque aussi Chart.js.
+const InstitutionRegister = lazy(() => import('./pages/InstitutionRegister'))
+const InstitutionDashboard = lazy(() => import('./pages/InstitutionDashboard'))
+const Contact = lazy(() => import('./pages/Contact'))
+const ManageElection = lazy(() => import('./pages/ManageElection'))
+const ManageCandidates = lazy(() => import('./pages/ManageCandidates'))
+const ElectionResults = lazy(() => import('./pages/ElectionResults'))
+const ImportHistory = lazy(() => import('./pages/ImportHistory'))
+const CreateElection = lazy(() => import('./pages/CreateElection'))
+const VoterElections = lazy(() => import('./pages/VoterElections'))
+const VoteElection = lazy(() => import('./pages/VoteElection'))
+const VoterReceipt = lazy(() => import('./pages/VoterReceipt'))
+const VerifyReceipt = lazy(() => import('./pages/VerifyReceipt'))
+const StationPage = lazy(() => import('./pages/StationPage'))
+const BureauPage = lazy(() => import('./pages/BureauPage'))
+const PublicElectionPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicElectionPage })))
+const PublicRegisterPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicRegisterPage })))
+const PublicLoginPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicLoginPage })))
+const VoterEmailVerify = lazy(() => import('./pages/VoterEmailVerify'))
+const VoterGoogleVerify = lazy(() => import('./pages/VoterGoogleVerify'))
 
-              {/* Routes Institution */}
-              <Route path="/institution/register" element={<InstitutionRegister />} />
-              <Route path="/institution/login" element={<InstitutionLogin />} />
-              <Route path="/contact" element={<Contact />} />
-              {/* Page de vérification supprimée : les utilisateurs peuvent se connecter immédiatement après l'inscription */}
-              <Route path="/institution/dashboard" element={<InstitutionDashboard />} />
-              <Route path="/institution/imports" element={<ImportHistory />} />
-              {/* <Route path="/institution/settings" element={<InstitutionSettings />} /> */}
-              <Route path="/institution/election/new" element={<CreateElection />} />
-              <Route path="/institution/election/:electionId" element={<ManageElection />} />
-              <Route path="/institution/election/:electionId/candidates" element={<ManageCandidates />} />
-              <Route path="/institution/election/:electionId/results" element={<ElectionResults />} />
+// L'identifiant client Google est public (il n'est pas secret). Peut être surchargé via VITE_GOOGLE_CLIENT_ID.
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '979207302038-rcoatkmnfapqvdrc746tnum8q3bvd2d2.apps.googleusercontent.com'
 
-              {/* Voter Routes */}
-              <Route path="/voter/login" element={<VoterLogin />} />
-              <Route path="/voter/google-verify" element={<VoterGoogleVerify />} />
-              <Route path="/voter/ballots" element={<VoterElections />} />
-              <Route path="/voter/vote_election/:electionId" element={<VoteElection />} />
-              <Route path="/voter/verify-email" element={<VoterEmailVerify />} />
-            </Routes>
-          </main>
-          <Footer />
-        </div>
-      </Router>
-    </GoogleOAuthProvider>
-  );
+// Écrans de connexion : affichés seuls, sans en-tête ni pied de page,
+// et dimensionnés sur la hauteur exacte de la fenêtre (aucun défilement vertical).
+const AUTH_PATHS = new Set(['/', '/institution/login', '/institution/register', '/voter/login', '/voter/google-verify'])
+
+function PageLoader() {
+  return <div role="status" aria-live="polite" style={{ textAlign: 'center', padding: 40 }}>Chargement…</div>
 }
 
-export default App
+function AppRoutes() {
+  return (
+    <Routes>
+      {/* Accueil */}
+      <Route path="/" element={<Home />} />
+
+      {/* Routes Institution */}
+      <Route path="/institution/register" element={<InstitutionRegister />} />
+      <Route path="/institution/login" element={<InstitutionLogin />} />
+      <Route path="/contact" element={<Contact />} />
+      {/* Page de vérification supprimée : les utilisateurs peuvent se connecter immédiatement après l'inscription */}
+      <Route path="/institution/dashboard" element={<InstitutionDashboard />} />
+      <Route path="/institution/imports" element={<ImportHistory />} />
+      {/* <Route path="/institution/settings" element={<InstitutionSettings />} /> */}
+      <Route path="/institution/election/new" element={<CreateElection />} />
+      <Route path="/institution/election/:electionId" element={<ManageElection />} />
+      <Route path="/institution/election/:electionId/candidates" element={<ManageCandidates />} />
+      <Route path="/institution/election/:electionId/results" element={<ElectionResults />} />
+
+      {/* Voter Routes */}
+      <Route path="/voter/login" element={<VoterLogin />} />
+      {/* Le script Google n'est chargé que sur cette page (et plus sur tout le site) */}
+      <Route path="/voter/google-verify" element={<GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}><VoterGoogleVerify /></GoogleOAuthProvider>} />
+      <Route path="/voter/ballots" element={<VoterElections />} />
+      <Route path="/voter/vote_election/:electionId" element={<VoteElection />} />
+      <Route path="/voter/verify-email" element={<VoterEmailVerify />} />
+      <Route path="/voter/receipt/:electionId" element={<VoterReceipt />} />
+      <Route path="/verify" element={<VerifyReceipt />} />
+      <Route path="/station" element={<StationPage />} />
+      <Route path="/bureau" element={<BureauPage />} />
+      <Route path="/e/:slug" element={<PublicElectionPage />} />
+      <Route path="/e/:slug/register" element={<PublicRegisterPage />} />
+      <Route path="/e/:slug/login" element={<PublicLoginPage />} />
+    </Routes>
+  )
+}
+
+function AppContent() {
+  const location = useLocation()
+
+  // Les pages de connexion fournissent elles-mêmes leur cadre en deux colonnes (AuthLayout).
+  if (AUTH_PATHS.has(location.pathname)) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <AppRoutes />
+      </Suspense>
+    )
+  }
+
+  return (
+    <div className="app-root">
+      {/* HashRouter : on ne doit pas modifier le hash de l'URL, sinon la navigation casse -> on déplace juste le focus */}
+      <a
+        href="#contenu-principal"
+        className="skip-link"
+        onClick={(e) => { e.preventDefault(); document.getElementById('contenu-principal')?.focus(); }}
+      >
+        Aller au contenu
+      </a>
+      <ServerStatusBanner />
+      <header className="app-header" style={{ padding: '12px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
+        <img src={logo} alt="VES logo" style={{ height: 40 }} />
+      </header>
+      <main id="contenu-principal" tabIndex={-1} className="app-main">
+        <Suspense fallback={<PageLoader />}>
+          <AppRoutes />
+        </Suspense>
+      </main>
+      <Footer />
+    </div>
+  )
+}
+
+export default function App() {
+  return (
+    <Router>
+      <AppContent />
+    </Router>
+  )
+}

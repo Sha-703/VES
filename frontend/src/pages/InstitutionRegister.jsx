@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { institutionRegister } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { FormField, FormContainer, Alert } from '../components/FormComponents';
+import AuthLayout from '../components/AuthLayout';
 
 export default function InstitutionRegister() {
   const [form, setForm] = useState({
@@ -66,7 +67,8 @@ export default function InstitutionRegister() {
   };
 
   return (
-    <FormContainer title="Créer un compte Institution" onSubmit={handleSubmit} submitText="S'inscrire" loading={loading}>
+    <AuthLayout>
+    <FormContainer title="Créer un compte Institution" onSubmit={handleSubmit} submitText="S'inscrire" loading={loading} fullScreen>
       {error && <Alert type="error">{error}</Alert>}
       <FormField
         label="Nom de l'institution"
@@ -99,5 +101,6 @@ export default function InstitutionRegister() {
         rows="4"
       />
     </FormContainer>
+    </AuthLayout>
   );
 }

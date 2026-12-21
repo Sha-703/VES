@@ -1,5 +1,30 @@
-from rest_framework.decorators import api_view, permission_classes, action
+import logging
+import secrets
+import uuid
+
+from django.contrib.auth.models import User
+from django.db import IntegrityError
+from django.shortcuts import get_object_or_404
+from rest_framework import status, viewsets
+from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+
+from elections_app.auth import IsVoter, get_voter, issue_token
+from elections_app.rounds import candidate_active
+from elections_app.voting import record_vote, voter_can_vote
+from elections_app.codes import (
+    code_matches, lock_remaining_minutes, parse_receipt_reference, receipt_reference,
+    register_failed_login, reset_failed_logins,
+)
+from elections_app.models import Candidate, Election, Institution, Vote, Voter
+from elections_app.utils import (
+    auto_close_election, election_window_is_open, send_verification_email_async, send_vote_confirmation_async,
+)
+from elections_app.voter.serializers import VoterLoginSerializer
+
+logger = logging.getLogger(__name__)
+
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -11,32 +36,33 @@ def verify_voter_email(request):
         return Response({'detail': 'Missing voter_id or token.'}, status=status.HTTP_400_BAD_REQUEST)
     try:
         voter = Voter.objects.get(id=voter_id)
-    except Voter.DoesNotExist:
+    except (Voter.DoesNotExist, ValueError):
         return Response({'detail': 'Voter not found.'}, status=status.HTTP_404_NOT_FOUND)
-    if voter.email_verification_token != token:
+    # Comparaison à temps constant du jeton de vérification
+    if not voter.email_verification_token or not secrets.compare_digest(voter.email_verification_token, str(token)):
         return Response({'detail': 'Invalid verification token.'}, status=status.HTTP_400_BAD_REQUEST)
     voter.email_verified = True
     voter.email_verification_token = None
     voter.save(update_fields=["email_verified", "email_verification_token"])
     return Response({'detail': 'Email vérifié avec succès.'}, status=status.HTTP_200_OK)
-from rest_framework.authtoken.models import Token
-from rest_framework import viewsets, status
-from rest_framework.decorators import action, api_view, permission_classes
-from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
-from django.shortcuts import get_object_or_404
-from django.db import transaction
-from django.utils import timezone
 
-from elections_app.models import Candidate, Vote, Voter, AuditLog, Election
-from elections_app.utils import auto_close_election
-from elections_app.voter.serializers import VoterLoginSerializer, VoteSerializer
+
+def _voter_account(voter):
+    """Retourne (en le créant au besoin) le compte technique lié à l'électeur."""
+    if voter.user_id:
+        return voter.user
+    user = User(username=f"voter-{uuid.uuid4().hex[:24]}")
+    user.set_unusable_password()
+    user.save()
+    voter.user = user
+    voter.save(update_fields=['user'])
+    return user
 
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def voter_login(request):
-    """Connexion d'un électeur via identifiant + nom."""
+    """Connexion d'un électeur via identifiant + institution. Retourne un token d'API."""
     serializer = VoterLoginSerializer(data=request.data)
     if not serializer.is_valid():
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -45,13 +71,37 @@ def voter_login(request):
     institution_id = serializer.validated_data.get('institution_id')
     google_token = serializer.validated_data.get('google_token')
     email = serializer.validated_data.get('email')
+    access_code = serializer.validated_data.get('access_code')
 
     if not institution_id:
         return Response({'detail': 'Missing institution_id.'}, status=status.HTTP_400_BAD_REQUEST)
 
-    # Authentifier les électeurs uniquement par institution + identifiant. Cela permet
-    # de supprimer le champ 'nom' côté frontend tout en gardant la recherche unique.
-    voter = get_object_or_404(Voter, institution_id=institution_id, identifier=identifier)
+    institution = Institution.objects.filter(id=institution_id).first() if str(institution_id).isdigit() else None
+    code_mode = bool(institution and institution.require_voter_code)
+
+    voters_qs = Voter.objects.filter(institution_id=institution_id, identifier=identifier).order_by('-id')
+    voter = voters_qs.first()
+    if voter is None:
+        if code_mode:
+            # Même réponse qu'un mauvais code : on ne révèle pas si le matricule existe
+            return Response({'detail': "Matricule ou code d'accès incorrect."}, status=status.HTTP_401_UNAUTHORIZED)
+        return Response({'detail': 'Not found.'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Un inscrit par lien avec un code propre à son vote doit passer par le lien de ce vote (sinon le code serait contourné)
+    if voter.election_eligibilities.exclude(access_code_hash='').exists():
+        return Response({'detail': "Pour voter, utilisez le lien de connexion qui vous a été communiqué pour ce vote."}, status=status.HTTP_403_FORBIDDEN)
+
+    # Code d'accès individuel (si l'établissement l'exige) : verrouillage après plusieurs échecs
+    if code_mode:
+        wait = lock_remaining_minutes(voter)
+        if wait:
+            return Response({'detail': f'Trop de tentatives. Réessayez dans {wait} minute(s).'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        if not access_code:
+            return Response({'detail': "Le code d'accès fourni par votre établissement est requis.", 'access_code_required': True}, status=status.HTTP_400_BAD_REQUEST)
+        if not code_matches(voter, access_code):
+            register_failed_login(voter)
+            return Response({'detail': "Matricule ou code d'accès incorrect."}, status=status.HTTP_401_UNAUTHORIZED)
+        reset_failed_logins(voter)
 
     if not voter.eligible:
         return Response({'detail': 'Voter not eligible.'}, status=status.HTTP_403_FORBIDDEN)
@@ -59,128 +109,142 @@ def voter_login(request):
     # Si un token Google est fourni, vérifier l'email avec google-auth
     if google_token:
         try:
-            from google.oauth2 import id_token
             from google.auth.transport import requests as google_requests
+            from google.oauth2 import id_token
             idinfo = id_token.verify_oauth2_token(google_token, google_requests.Request())
             google_email = idinfo.get('email')
             if not google_email or not email or google_email.lower() != email.lower():
                 return Response({'detail': "L'email Google ne correspond pas à l'email fourni."}, status=status.HTTP_401_UNAUTHORIZED)
-        except Exception as e:
-            return Response({'detail': f"Erreur de vérification Google: {str(e)}"}, status=status.HTTP_401_UNAUTHORIZED)
+        except Exception:
+            logger.warning('Google token verification failed for voter %s', voter.id, exc_info=True)
+            return Response({'detail': 'Vérification Google impossible.'}, status=status.HTTP_401_UNAUTHORIZED)
+
+    # Mémorise l'email déclaré (confirmation de vote, rappels)
+    if email and voter.email != email:
+        voter.email = email
+        voter.save(update_fields=['email'])
 
     # Vérification de l'email : envoyer le mail en arrière-plan si nécessaire
-    # (asynchrone avec threading, ou Celery pour la production)
     if email and (not voter.email_verified or voter.email_verification_token is None):
-        import secrets
-        from elections_app.utils import send_verification_email_async
-        
         token = secrets.token_urlsafe(32)
         voter.email_verification_token = token
         voter.save(update_fields=["email_verification_token"])
-        
-        # Envoyer l'email de manière asynchrone (ne bloque pas la requête)
         send_verification_email_async(voter.id, email, token)
 
-    # Créer ou récupérer un token pour l'électeur (lié à l'utilisateur associé si existant)
-    from django.contrib.auth.models import User
-    user, created = User.objects.get_or_create(username=f"voter_{voter.id}")
-    token, _ = Token.objects.get_or_create(user=user)
+    api_token = issue_token(_voter_account(voter))
 
-    return Response({'voter_id': voter.id, 'identifier': voter.identifier, 'name': voter.name, 'token': token.key}, status=status.HTTP_200_OK)
+    return Response(
+        {'voter_id': voter.id, 'identifier': voter.identifier, 'name': voter.name, 'token': api_token.key},
+        status=status.HTTP_200_OK,
+    )
 
 
 class VoteViewSet(viewsets.ViewSet):
-    permission_classes = [AllowAny]
+    """Vote : l'électeur est TOUJOURS déduit du token, jamais d'un paramètre de la requête."""
+    permission_classes = [IsVoter]
 
     @action(detail=False, methods=['post'])
     def cast_vote(self, request):
-        candidate_id = request.data.get('candidate_id')
-        voter_id = request.data.get('voter_id')
-
-        # Requiert voter_id et election_id (bulletins supprimés)
+        voter = get_voter(request)
         election_id = request.data.get('election_id')
-        if not voter_id or not election_id:
-            return Response({'detail': 'Missing required fields: voter_id and election_id are required (ballots removed).'}, status=status.HTTP_400_BAD_REQUEST)
+        if not election_id:
+            return Response({'detail': 'election_id is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            election = get_object_or_404(Election, id=int(election_id))
+        except (TypeError, ValueError):
+            return Response({'detail': 'Invalid election_id.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        election = get_object_or_404(Election, id=election_id)
-
-        # Si la date de fin de l'élection est atteinte, s'assurer qu'elle est clôturée automatiquement
-        if auto_close_election(election):
+        # Cloture automatique si la date de fin est dépassée, puis contrôle de la fenêtre de vote
+        auto_close_election(election)
+        if not election_window_is_open(election):
             return Response({'detail': 'Voting window closed or not started.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        voter = get_object_or_404(Voter, id=voter_id)
+        # Droit de vote : même institution, électeur éligible, inscription acceptée si la liste est restreinte
+        if not voter_can_vote(election, voter):
+            return Response({'detail': 'Voter not allowed to vote in this election.'}, status=status.HTTP_403_FORBIDDEN)
 
-        # Déterminer le candidat : supporter un vote 'nul' envoyé par le frontend
-        # Un vote nul n'est PAS un candidat — enregistrer Vote.candidate = None.
-        candidate = None
-        if candidate_id is None or str(candidate_id).strip().lower() in ['', 'null', 'none']:
+        # Choix : candidat de CETTE élection, ou vote nul/blanc (candidate_id vide)
+        candidate_id = request.data.get('candidate_id')
+        if candidate_id is None or str(candidate_id).strip().lower() in ('', 'null', 'none'):
             candidate = None
         else:
-            # Le modèle Candidate est lié à Election, s'assurer que le candidat appartient bien à cette élection.
-            candidate = get_object_or_404(Candidate, id=candidate_id, election=election)
+            try:
+                candidate = get_object_or_404(Candidate, id=int(candidate_id), election=election)
+            except (TypeError, ValueError):
+                return Response({'detail': 'Invalid candidate_id.'}, status=status.HTTP_400_BAD_REQUEST)
+            if not candidate_active(candidate, election.current_round):
+                return Response({'detail': "Ce candidat n'est pas en lice à ce tour."}, status=status.HTTP_400_BAD_REQUEST)
 
-        now = timezone.now()
-
-        # Utiliser la fenêtre de l'Election parente (start/end) pour déterminer si le vote est autorisé pour cette élection.
-        # Logique harmonisée : utiliser les mêmes règles que ElectionSerializer.get_is_open
-        # - Si start et end présents : ouvert si start <= maintenant < end (end exclus)
-        # - Si start présent et pas end : ouvert si start <= maintenant
-        # - Sinon (y compris end seul) : considérer comme fermé
-        start = election.start
-        end = election.end
-        # Normaliser les datetimes naïves en aware avec le fuseau horaire courant
         try:
-            if start and timezone.is_naive(start):
-                start = timezone.make_aware(start, timezone.get_current_timezone())
+            now = record_vote(election, voter, candidate)
+        except IntegrityError:
+            return Response({'detail': 'Voter already voted in this election.'}, status=status.HTTP_409_CONFLICT)
         except Exception:
-            start = election.start
-        try:
-            if end and timezone.is_naive(end):
-                end = timezone.make_aware(end, timezone.get_current_timezone())
-        except Exception:
-            end = election.end
+            logger.exception('Error recording vote (election=%s, voter=%s)', election.id, voter.id)
+            return Response({'detail': 'Error recording vote.'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-        if start and end:
-            if not (start <= now < end):
-                return Response({'detail': 'Voting window closed or not started.'}, status=status.HTTP_400_BAD_REQUEST)
-        elif start and not end:
-            if not (start <= now):
-                return Response({'detail': 'Voting window closed or not started.'}, status=status.HTTP_400_BAD_REQUEST)
-        else:
-            # end seul ou aucune fenêtre -> fermé
-            return Response({'detail': 'Voting window closed or not started.'}, status=status.HTTP_400_BAD_REQUEST)
+        # Confirmation par email (participation seulement) si l'électeur a déclaré une adresse
+        if voter.email:
+            send_vote_confirmation_async(voter.id, election.id, now)
 
-        # Empêcher le double vote par élection
-        if Vote.objects.filter(election=election, voter=voter).exists():
-            return Response({'detail': 'Voter already voted in this election.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            with transaction.atomic():
-                vote = Vote.objects.create(election=election, candidate=candidate, voter=voter)
-                detail = {'candidate_id': candidate.id if candidate else None, 'election_id': election.id}
-                AuditLog.objects.create(action='vote_cast', actor=voter.identifier, detail=detail)
-            return Response({'detail': 'Vote recorded.', 'vote_id': vote.id}, status=status.HTTP_201_CREATED)
-        except Exception as e:
-            return Response({'detail': f'Error recording vote: {str(e)}'}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        return Response({'detail': 'Vote recorded.', 'reference': receipt_reference(election.id, voter.id, now)}, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], url_path='has_voted', url_name='has_voted')
     def has_voted(self, request):
-        print(f"[has_voted] voter_id={request.query_params.get('voter_id')}, election_id={request.query_params.get('election_id')}")
-        """Vérifie si un électeur a déjà voté dans une élection donnée.
-
-        Attend les paramètres de requête : `voter_id` et `election_id`.
-        Retourne JSON : { voted: true/false }
-        """
-        voter_id = request.query_params.get('voter_id')
+        """Indique si l'électeur connecté a déjà voté dans l'élection `election_id`."""
+        voter = get_voter(request)
         election_id = request.query_params.get('election_id')
-        if not voter_id or not election_id:
-            return Response({'detail': 'Missing voter_id or election_id.'}, status=status.HTTP_400_BAD_REQUEST)
-
+        if not election_id:
+            return Response({'detail': 'Missing election_id.'}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            voter = get_object_or_404(Voter, id=voter_id)
-            election = get_object_or_404(Election, id=election_id)
-        except Exception:
-            return Response({'detail': 'Voter or election not found.'}, status=status.HTTP_404_NOT_FOUND)
-
-        voted = Vote.objects.filter(election=election, voter=voter).exists()
+            election = get_object_or_404(Election, id=int(election_id))
+        except (TypeError, ValueError):
+            return Response({'detail': 'Invalid election_id.'}, status=status.HTTP_400_BAD_REQUEST)
+        voted = Vote.objects.filter(election=election, voter=voter, round=election.current_round).exists()
         return Response({'voted': voted}, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=['get'])
+    def receipt(self, request):
+        """Attestation de participation de l'électeur connecté (jamais le choix exprimé)."""
+        voter = get_voter(request)
+        election_id = request.query_params.get('election_id')
+        votes = Vote.objects.select_related('election__institution').filter(election_id=election_id if str(election_id).isdigit() else 0, voter=voter)
+        try:
+            wanted = int(request.query_params.get('round'))
+        except (TypeError, ValueError):
+            wanted = None
+        # tour demandé, sinon le plus récent
+        vote = (votes.filter(round=wanted) if wanted else votes).order_by('-round').first()
+        if vote is None:
+            return Response({'detail': "Aucun vote enregistré pour cette élection."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({
+            'reference': receipt_reference(vote.election_id, voter.id, vote.timestamp),
+            'election_title': vote.election.title,
+            'round': vote.round,
+            'institution': vote.election.institution.name,
+            'voter_name': voter.name,
+            'voter_identifier': voter.identifier,
+            'voted_at': vote.timestamp,
+        })
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def verify_receipt(request):
+    """Vérifie l'authenticité d'une référence d'attestation (sans révéler l'identité ni le choix)."""
+    parsed = parse_receipt_reference(request.query_params.get('ref', ''))
+    if not parsed:
+        return Response({'valid': False}, status=status.HTTP_200_OK)
+    election_id, voter_id, tag = parsed
+    # un électeur peut avoir voté à plusieurs tours : on cherche le vote dont la référence correspond
+    vote = next((v for v in Vote.objects.select_related('election__institution').filter(election_id=election_id, voter_id=voter_id)
+                 if secrets.compare_digest(receipt_reference(election_id, voter_id, v.timestamp).rsplit('-', 1)[1], tag)), None)
+    if not vote:
+        return Response({'valid': False}, status=status.HTTP_200_OK)
+    return Response({
+        'valid': True,
+        'round': vote.round,
+        'election_title': vote.election.title,
+        'institution': vote.election.institution.name,
+        'voted_at': vote.timestamp,
+    })

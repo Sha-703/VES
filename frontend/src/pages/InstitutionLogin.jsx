@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { institutionLogin } from '../services/api';
+import { institutionLogin, consumeSessionExpired } from '../services/api';
 import { useNavigate, Link } from 'react-router-dom';
 import { FormField, FormContainer, Alert } from '../components/FormComponents';
+import AuthLayout from '../components/AuthLayout';
 
 export default function InstitutionLogin() {
   const [form, setForm] = useState({ institution_name: '', password: '' });
-  const [error, setError] = useState('');
+  // Si l'utilisateur arrive ici parce que sa session a expiré, on l'explique clairement
+  const [error, setError] = useState(() => (consumeSessionExpired('institution') ? 'Votre session a expiré. Veuillez vous reconnecter.' : ''));
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
@@ -28,7 +30,11 @@ export default function InstitutionLogin() {
     } catch (err) {
       // Affiche un message d'erreur en français si les identifiants sont invalides
       const msg = err.response?.data?.detail;
-      if (msg && (msg.toLowerCase().includes('invalid credentials') || msg.toLowerCase().includes('identifiants invalides'))) {
+      if (err.response?.status === 429) {
+        setError('Trop de tentatives de connexion. Patientez une minute avant de réessayer.');
+      } else if (!err.response) {
+        setError('Impossible de joindre le serveur. Vérifiez votre connexion internet puis réessayez.');
+      } else if (msg && (msg.toLowerCase().includes('invalid credentials') || msg.toLowerCase().includes('identifiants invalides'))) {
         setError('Identifiants incorrects. Veuillez vérifier le nom de l’institution et le mot de passe.');
       } else {
         setError(msg || 'Identifiants invalides');
@@ -39,7 +45,8 @@ export default function InstitutionLogin() {
   };
 
   return (
-    <FormContainer title="Connexion Institution" onSubmit={handleSubmit} submitText="Se connecter" loading={loading}>
+    <AuthLayout>
+    <FormContainer title="Connexion Institution" onSubmit={handleSubmit} submitText="Se connecter" loading={loading} fullScreen>
       {error && <Alert type="error">{error}</Alert>}
       {/* Vérification supprimée */}
       <FormField
@@ -61,5 +68,6 @@ export default function InstitutionLogin() {
         <p>Pas encore inscrit ? <Link to="/institution/register">Créer un compte</Link></p>
       </div>
     </FormContainer>
+    </AuthLayout>
   );
 }
