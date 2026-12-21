@@ -7,9 +7,9 @@ import {
 } from '../services/api';
 
 const MODES = [
-  { value: 'closed', title: 'Liste fermée', text: "Seuls les électeurs de la liste importée peuvent voter. Pas d'inscription." },
-  { value: 'hybrid', title: 'Liste + lien', text: "Vous importez la liste ; chaque électeur ouvre le lien, retrouve son nom et complète ses informations (email, téléphone…)." },
-  { value: 'open', title: 'Inscription libre', text: "Toute personne ayant le lien peut s'inscrire. Vous choisissez de valider automatiquement ou à la main. Chacun reçoit un code d'accès personnel." },
+  { value: 'closed', title: 'Liste fermée', text: 'Importée seulement' },
+  { value: 'hybrid', title: 'Liste + lien', text: 'L’électeur complète son profil' },
+  { value: 'open', title: 'Inscription libre', text: 'Code personnel à chaque inscrit' },
 ];
 const TYPES = { text: 'Texte', email: 'Email', phone: 'Téléphone', number: 'Nombre', date: 'Date', select: 'Liste de choix' };
 const PRESETS = [
@@ -113,7 +113,7 @@ export default function RegistrationSettings({ election }) {
       {msg && <Alert type="success">{msg}</Alert>}
 
       <fieldset className="vote-fieldset" disabled={frozen} style={{ marginBottom: 12 }}>
-        <legend style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 8 }}>Comment les électeurs entrent-ils dans la liste ?</legend>
+        <legend style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8 }}>Mode d'inscription</legend>
         <div className="vote-options">
           {MODES.map((m) => (
             <label key={m.value} className={`vote-option${form.registration_mode === m.value ? ' is-selected' : ''}`}>
@@ -217,20 +217,16 @@ export default function RegistrationSettings({ election }) {
       )}
     </section>
 
-    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="share-title">
-      <h2 id="share-title" style={{ marginTop: 0 }}>Lien du vote à partager</h2>
-      <h3 style={{ marginBottom: 6 }}>QR code et lien</h3>
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-        {qr && <img src={qr} alt="QR code du lien de vote" width={150} height={150} />}
-        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <code style={{ wordBreak: 'break-all', fontSize: 13 }}>{link}</code>
-          <div className="btn-row" style={{ marginTop: 8 }}>
-            <button className="btn-secondary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier le lien</button>
-            <button className="btn-secondary btn-small" onClick={poster}>Imprimer l'affiche (QR)</button>
-          </div>
-        </div>
+    <section className="card share-card" style={{ marginBottom: 18 }} aria-labelledby="share-title">
+      <div className="share-card__head">
+        <h2 id="share-title" style={{ margin: 0 }}>Lien du vote</h2>
+        <button className="btn-primary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier</button>
       </div>
-
+      <div className="share-card__body">
+        {qr && <img src={qr} alt="QR code du lien de vote" width={108} height={108} />}
+        <code className="share-card__link">{link}</code>
+      </div>
+      <button className="btn-secondary btn-small share-card__poster" onClick={poster}>Imprimer l'affiche (QR)</button>
     </section>
     </>
   );

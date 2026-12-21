@@ -1362,3 +1362,20 @@ button:disabled, .button:disabled {
 
 .settings-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .app-header { position: sticky; top: 0; z-index: 800; }
+
+.share-card { display: flex; flex-direction: column; gap: 12px; }
+.share-card__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.share-card__body { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.share-card__body img { flex: none; border-radius: 8px; border: 1px solid #eef2f7; }
+.share-card__link {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #dbe3ec;
+  border-radius: 9px;
+  background: #f8fbff;
+  color: #1d4ed8;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.share-card__poster { align-self: flex-start; }
