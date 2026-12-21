@@ -111,6 +111,20 @@ const styles = {
   },
 };
 
+function Kpi({ icon, label, value, hint, tone = 'blue' }) {
+  return (
+    <article className={`dash-kpi dash-kpi--${tone}`}>
+      <div className="dash-kpi__top">
+        <span className="dash-kpi__icon" aria-hidden="true">{icon}</span>
+        <span className="dash-kpi__spark" aria-hidden="true" />
+      </div>
+      <div className="dash-kpi__label">{label}</div>
+      <div className="dash-kpi__value">{value}</div>
+      <div className="dash-kpi__hint">{hint}</div>
+    </article>
+  );
+}
+
 export default function InstitutionDashboard() {
   const [institution, setInstitution] = useState(null);
   const [elections, setElections] = useState([]);
@@ -250,59 +264,73 @@ export default function InstitutionDashboard() {
   const totalBallots = elections.reduce((s, e) => s + (e.ballots?.length || 0), 0);
   const totalCandidates = elections.reduce((s, e) => s + (e.candidates?.length || 0), 0);
 
+  const filteredElections = elections.filter((elec) => {
+    const matchesSearch = !searchQuery || elec.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesType = !filterType || elec.scrutin_type === filterType;
+    return matchesSearch && matchesType;
+  });
+
   return (
-    <div className="container app-main">
-      <div className="page-head">
-        <div className="page-head__main">
-          <h1 className="page-title" style={{ marginTop: 0 }}>{institution.name}</h1>
-          <div style={{ color: '#6b7280', marginTop: 4 }}>{institution.description}</div>
-          <div style={{ marginTop: 8, color: '#777', fontSize: 13 }}>ID : <strong>{institution.id}</strong></div>
+    <div className="container dash-page">
+      <header className="dash-hero">
+        <div className="dash-hero__main">
+          <span className="dash-hero__eyebrow">Espace institution</span>
+          <h1 className="dash-hero__title">{institution.name}</h1>
+          {institution.description && <p className="dash-hero__desc">{institution.description}</p>}
+          <div className="dash-hero__meta">
+            <span className="dash-hero__id">ID · {institution.id}</span>
+            <span className="dash-hero__separator" aria-hidden="true">•</span>
+            <span>{elections.length} élection(s) suivie(s)</span>
+          </div>
         </div>
-        <div className="btn-row">
-          <button onClick={() => navigate('/institution/election/new')} className="btn-primary">Créer une élection</button>
-          <button onClick={handleLogout} className="btn-secondary">Déconnexion</button>
+        <div className="dash-hero__actions">
+          <button onClick={() => navigate('/institution/election/new')} className="btn-primary btn-lg">+ Créer une élection</button>
+          <button onClick={handleLogout} className="dash-hero__logout">Déconnexion</button>
         </div>
-      </div>
+      </header>
 
       {error && <Alert type="error">{error}</Alert>}
 
-      <div className="metrics-grid">
-        <div className="card metric fade-in stagger-1" style={styles.metricCard}>
-          <div style={styles.metricTitle}>Élections</div>
-          <div style={styles.metricValue}>{elections.length}</div>
-          <div style={styles.metricSubtitle}>Élections actives et brouillons</div>
+      <section className="dash-section" aria-label="Indicateurs clés">
+        <div className="dash-section__head">
+          <div>
+            <h2 className="dash-section__title">Vue d'ensemble</h2>
+            <p className="dash-section__subtitle">L'essentiel de votre activité électorale en un coup d'œil</p>
+          </div>
         </div>
-        <div className="card metric fade-in stagger-2" style={styles.metricCard}>
-          <div style={styles.metricTitle}>Scrutins</div>
-          <div style={styles.metricValue}>{totalBallots}</div>
-          <div style={styles.metricSubtitle}>Fenêtres de vote</div>
+        <div className="dash-kpis">
+          <Kpi icon="🗳️" label="Élections" value={elections.length} hint="Actives et brouillons" tone="blue" />
+          <Kpi icon="🧾" label="Scrutins" value={totalBallots} hint="Fenêtres de vote" tone="indigo" />
+          <Kpi icon="👥" label="Candidats" value={totalCandidates} hint="Toutes élections confondues" tone="violet" />
+          <Kpi icon="✅" label="Électeurs éligibles" value={voterSummary ? voterSummary.eligible_voters : '—'} hint="Dans la base" tone="green" />
+          <Kpi
+            icon="📥"
+            label="Dernier import"
+            value={voterSummary && voterSummary.last_import && voterSummary.last_import.detail ? (voterSummary.last_import.detail.total_rows ?? '—') : '—'}
+            hint="Lignes du dernier fichier"
+            tone="amber"
+          />
         </div>
-        <div className="card metric fade-in stagger-3" style={styles.metricCard}>
-          <div style={styles.metricTitle}>Candidats</div>
-          <div style={styles.metricValue}>{totalCandidates}</div>
-          <div style={styles.metricSubtitle}>Nombre total de candidats</div>
-        </div>
-        <div className="card metric fade-in stagger-4" style={styles.metricCard}>
-          <div style={styles.metricTitle}>Électeurs (éligibles)</div>
-          <div style={styles.metricValue}>{voterSummary ? voterSummary.eligible_voters : '—'}</div>
-          <div style={styles.metricSubtitle}>Électeurs éligibles dans la base</div>
-        </div>
-        <div className="card metric fade-in stagger-5" style={styles.metricCard}>
-          <div style={styles.metricTitle}>Électeurs attendus</div>
-          <div style={styles.metricValue}>{voterSummary && voterSummary.last_import && voterSummary.last_import.detail ? (voterSummary.last_import.detail.total_rows ?? '—') : '—'}</div>
-          <div style={styles.metricSubtitle}>Lignes du dernier fichier importé</div>
-        </div>
-      </div>
+      </section>
 
-      {/* Graphiques : participation, statut, voix par candidat, évolution dans le temps */}
-      <Suspense fallback={<div className="card" role="status" style={{ marginBottom: 18 }}>Chargement des graphiques…</div>}>
-        <DashboardCharts elections={elections} eligibleVoters={voterSummary ? voterSummary.eligible_voters : null} />
-      </Suspense>
+      <section className="dash-section" aria-label="Statistiques">
+        <div className="dash-section__head">
+          <div>
+            <h2 className="dash-section__title">Analyses</h2>
+            <p className="dash-section__subtitle">Participation, répartition et résultats</p>
+          </div>
+        </div>
+        <Suspense fallback={<LoadingBlock message="Chargement des graphiques…" />}>
+          <DashboardCharts elections={elections} eligibleVoters={voterSummary ? voterSummary.eligible_voters : null} />
+        </Suspense>
+      </section>
 
-      {/* Section élections (pleine largeur) */}
-      <div style={{ width: '100%', padding: '0 12px', boxSizing: 'border-box', marginTop: 8 }}>
-        <div className="toolbar fade-in stagger-3">
-          <h2 style={{ margin: 0 }}>Vos élections</h2>
+      <section className="dash-section" aria-label="Vos élections">
+        <div className="dash-section__head dash-section__head--toolbar">
+          <div>
+            <h2 className="dash-section__title">Vos élections</h2>
+            <p className="dash-section__subtitle">Gérez et suivez chaque scrutin</p>
+          </div>
           <div className="toolbar__controls">
             <input aria-label="Rechercher une élection par titre" placeholder="Rechercher par titre…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
             <select aria-label="Filtrer par type de scrutin" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
@@ -313,99 +341,95 @@ export default function InstitutionDashboard() {
           </div>
         </div>
 
-        <div style={styles.electionGrid} className="fade-in">
-          {elections.filter((elec) => {
-            const matchesSearch = !searchQuery || elec.title.toLowerCase().includes(searchQuery.toLowerCase());
-            const matchesType = !filterType || elec.scrutin_type === filterType;
-            return matchesSearch && matchesType;
-          }).map((elec, idx) => (
-            <div key={elec.id} className="election-card fade-in" style={{ animationDelay: `${idx * 40}ms` }}>
-              <div className="election-card__top">
-                <h3 className="election-card__title" title={elec.title}>{elec.title}</h3>
-                <span style={styles.badge}>{elec.scrutin_type === 'majoritaire_2tours' ? '2 tours' : '1 tour'}</span>
-              </div>
-              {elec.description && <div className="election-card__desc">{elec.description}</div>}
-              <div className="election-card__meta">
-                {(() => {
-                  const isOpen = elec.is_open || (elec.ballots && elec.ballots.some(b => b.status === 'open'));
-                  return (
+        {filteredElections.length === 0 ? (
+          <div className="dash-empty">
+            <div className="dash-empty__icon" aria-hidden="true">🗳️</div>
+            <h3>Aucune élection pour le moment</h3>
+            <p>Créez votre première élection pour suivre la participation, les candidats et les résultats ici.</p>
+            <button onClick={() => navigate('/institution/election/new')} className="btn-primary">Créer une élection</button>
+          </div>
+        ) : (
+          <div className="dash-election-grid">
+            {filteredElections.map((elec, idx) => {
+              const isOpen = elec.is_open || (elec.ballots && elec.ballots.some((b) => b.status === 'open'));
+              const voted = elec.voted_voters_count ?? 0;
+              const eligible = Number(voterSummary?.eligible_voters) || 0;
+              const pct = eligible > 0 ? Math.min(100, Math.round((voted / eligible) * 100)) : null;
+              return (
+                <article key={elec.id} className="dash-election fade-in" style={{ animationDelay: `${idx * 40}ms` }}>
+                  <div className="dash-election__top">
+                    <span className="dash-election__type">{elec.scrutin_type === 'majoritaire_2tours' ? '2 tours' : '1 tour'}</span>
                     <span className={`status-chip ${isOpen ? 'status-chip--open' : 'status-chip--closed'}`}>
                       <span className="status-chip__dot" aria-hidden="true" />
                       {isOpen ? 'Ouverte' : 'Fermée'}
                     </span>
-                  );
-                })()}
-                <span><strong>{elec.voted_voters_count ?? 0}</strong> votants · {(elec.candidates?.length ?? 0)} candidats</span>
-                <span style={{ fontSize: 12, color: '#6b7280' }}>Créée le {new Date(elec.created_at).toLocaleDateString('fr-FR')}</span>
-              </div>
-              <div className="election-card__actions">
-                <button onClick={() => navigate(`/institution/election/${elec.id}/results`)} className="btn-secondary btn-small">Voir résultats</button>
-                <Link to={`/institution/election/${elec.id}`} className="button btn-small btn-primary">Gérer</Link>
-              </div>
+                  </div>
+                  <h3 className="dash-election__title" title={elec.title}>{elec.title}</h3>
+                  {elec.description && <p className="dash-election__desc">{elec.description}</p>}
+                  {pct !== null && (
+                    <div className="dash-election__progress">
+                      <div className="dash-election__progress-head"><span>Participation</span><strong>{pct}%</strong></div>
+                      <div className="dash-election__track"><div className="dash-election__fill" style={{ width: `${pct}%` }} /></div>
+                    </div>
+                  )}
+                  <div className="dash-election__stats">
+                    <div><strong>{voted}</strong><span>votants</span></div>
+                    <div><strong>{elec.candidates?.length ?? 0}</strong><span>candidats</span></div>
+                    <div><strong>{new Date(elec.created_at).toLocaleDateString('fr-FR')}</strong><span>créée le</span></div>
+                  </div>
+                  <div className="dash-election__actions">
+                    <button onClick={() => navigate(`/institution/election/${elec.id}/results`)} className="btn-secondary btn-small">Voir résultats</button>
+                    <Link to={`/institution/election/${elec.id}`} className="button btn-small btn-primary">Gérer</Link>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      <div className="dash-tools">
+        <AccessCodesCard />
+
+        <section className="dash-tool-card">
+          <div className="dash-tool-card__head">
+            <div>
+              <h3>Importer des électeurs</h3>
+              <p>CSV / Excel — prévisualisation après sélection</p>
             </div>
-          ))}
-        </div>
-      </div>
+            <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
+          </div>
 
-      {/* Sécurité de la connexion des électeurs : codes d'accès individuels */}
-      <AccessCodesCard />
+          <label className="dash-field" htmlFor="import-election">Importer dans l'élection</label>
+          <select id="import-election" className="dash-select" value={selectedElectionId} onChange={(e) => setSelectedElectionId(e.target.value)}>
+            <option value="">Aucun — importer au niveau de l'institution</option>
+            {elections.map((el) => (
+              <option key={el.id} value={el.id}>{el.title}</option>
+            ))}
+          </select>
 
-      {/* Sélecteur d'élection pour ciblage de l'import */}
-      <div style={{ width: '100%', padding: '12px', boxSizing: 'border-box', marginTop: 6 }}>
-        <label htmlFor="import-election" style={{ display: 'block', fontSize: 13, color: '#374151', marginBottom: 6 }}>Importer dans l'élection :</label>
-        <select id="import-election" value={selectedElectionId} onChange={(e) => setSelectedElectionId(e.target.value)} style={{ maxWidth: 420 }}>
-          <option value="">Aucun — importer au niveau de l'institution</option>
-          {elections.map((el) => (
-            <option key={el.id} value={el.id}>{el.title}</option>
-          ))}
-        </select>
-      </div>
+          <input
+            id="import-file"
+            className="dash-file"
+            key={selectedFile ? selectedFile.name : 'file-input'}
+            type="file"
+            accept=".csv, .xlsx, .xls"
+            onChange={handleFileChange}
+          />
 
-      {/* Carte d'import (sous les élections) */}
-      <div style={{ width: '100%', padding: '12px', boxSizing: 'border-box', marginTop: 18 }}>
-        <div className="card small-card slide-up stagger-2" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          {/* Gauche : titre + historique */}
-          <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ minWidth: 0 }}>
-                <h4 style={{ margin: 0, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Importer des électeurs</h4>
-                <div style={{ fontSize: 12, color: '#6b7280', marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title="Fichier CSV / Excel — prévisualisation disponible après sélection.">CSV / Excel — prévisualisation après sélection</div>
-              </div>
-              <div style={{ flex: '0 0 auto', marginLeft: 8 }}>
-                <button className="btn-secondary" onClick={() => navigate('/institution/imports')} style={{ padding: '6px 8px', fontSize: 13, whiteSpace: 'nowrap' }}>Historique</button>
-              </div>
+          {(importLoading || importResult || previewResult) && (
+            <div className="dash-import-feedback">
+              {importLoading && <span className="dash-import-feedback__spin" role="status">Traitement du fichier…</span>}
+              {importResult && <span className="dash-import-feedback__ok">{(importResult.created || 0)} créés • {(importResult.updated || 0)} mis à jour</span>}
+              {previewResult && <span className="dash-import-feedback__preview">{previewResult.total_rows} lignes • {previewResult.eligible} valides • {previewResult.invalid} invalides</span>}
             </div>
-          </div>
+          )}
 
-          {/* Milieu : champ fichier (expansible) */}
-          <div style={{ flex: '1 1 360px', minWidth: 160 }}>
-            <input style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid #ddd' }} key={selectedFile ? selectedFile.name : 'file-input'} type="file" accept=".csv, .xlsx, .xls" onChange={handleFileChange} />
-            {selectedFile && (
-              <div style={{ marginTop: 8, fontSize: 13, color: '#374151', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={selectedFile.name}>
-                📄 {selectedFile.name}
-              </div>
-            )}
+          <div className="dash-tool-card__actions">
+            <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…">Importer</LoadingButton>
+            <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} disabled={!selectedFile}>Annuler</button>
           </div>
-
-          {/* Droite : boutons d'action */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', flex: '0 0 auto' }}>
-            <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…" style={{ padding: '8px 12px', fontSize: 14 }}>Importer</LoadingButton>
-            <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} style={{ padding: '8px 12px', fontSize: 14 }} disabled={!selectedFile}>Annuler</button>
-          </div>
-
-          {/* Pleine largeur : feedback / prévisualisation */}
-          <div style={{ flexBasis: '100%', marginTop: 10 }}>
-            <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              {importLoading && <div style={{ fontSize: 13, color: '#374151' }}>Traitement du fichier…</div>}
-              {importResult && <div style={{ fontSize: 13, color: '#155724' }}>{(importResult.created || 0)} créés • {(importResult.updated || 0)} mis à jour</div>}
-              {previewResult && (
-                <div style={{ fontSize: 13, color: '#374151', background: '#eef6ff', padding: '6px 10px', borderRadius: 6 }}>
-                  {previewResult.total_rows} lignes • {previewResult.eligible} ok • {previewResult.invalid} invalid
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        </section>
       </div>
     </div>
   );
