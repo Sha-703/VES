@@ -37,7 +37,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '979207302038-
 
 // Écrans de connexion : affichés seuls, sans en-tête ni pied de page,
 // et dimensionnés sur la hauteur exacte de la fenêtre (aucun défilement vertical).
-const AUTH_PATHS = new Set(['/', '/institution/login', '/voter/login', '/voter/google-verify'])
+const AUTH_PATHS = new Set(['/', '/institution/login', '/institution/register', '/voter/login', '/voter/google-verify'])
 
 function PageLoader() {
   return <div role="status" aria-live="polite" style={{ textAlign: 'center', padding: 40 }}>Chargement…</div>

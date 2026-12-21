@@ -884,6 +884,7 @@ button:disabled, .button:disabled {
 .auth-form-card .form-group { margin-bottom: clamp(8px, 1.6vh, 14px); }
 .auth-form-card .form-group label { font-size: 0.9rem; margin-bottom: 2px; }
 .auth-form-card input, .auth-form-card textarea, .auth-form-card select { padding: 10px 12px; }
+.auth-form-card textarea { min-height: 56px; max-height: 22vh; resize: vertical; }
 .auth-form-card button[type="submit"] { margin-top: clamp(8px, 2vh, 16px); min-height: 44px; }
 .auth-form-card a { color: var(--primary); }
 
