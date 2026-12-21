@@ -1315,3 +1315,12 @@ button:disabled, .button:disabled {
 @media (max-width: 900px) {
   .manage-hero .page-head__side { flex: 1 1 100%; min-width: 0; }
 }
+
+.manage-page {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  margin: 16px 0 48px !important;
+  padding: 0 clamp(12px, 2vw, 28px);
+  width: 100%;
+}
