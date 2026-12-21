@@ -1424,3 +1424,8 @@ button:disabled, .button:disabled {
 .manage-hero__right .page-title { flex: none !important; max-width: none !important; }
 .manage-hero__right .stat-row { flex: none !important; }
 .manage-hero__right .manage-hero__meta { flex: 1 1 auto !important; overflow: hidden; text-overflow: ellipsis; }
+
+.manage-hero__right .stat-row { display: flex; gap: 6px; }
+.manage-hero__right .stat-row > div { display: flex; align-items: baseline; gap: 6px; padding: 4px 8px; border-radius: 6px; }
+.manage-hero__right .stat-row > div > div:first-child { font-size: 9px !important; margin: 0; }
+.manage-hero__right .stat-row > div > div:last-child { font-size: 13px !important; margin: 0; }
