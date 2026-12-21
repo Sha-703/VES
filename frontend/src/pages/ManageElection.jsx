@@ -268,7 +268,6 @@ export default function ManageElection() {
           <div className="manage-hero__top">
             <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
             <div className="manage-hero__right">
-            <h1 className="page-title">{election.title}</h1>
             <div className="manage-hero__meta">
             <span className="status-chip" style={{ ...styles.statusBadge, background: 'rgba(255,255,255,0.18)', color: '#fff' }}>
               <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
@@ -279,21 +278,22 @@ export default function ManageElection() {
             {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
             {lastUpdated && <span className="manage-hero__updated">Dernière mise à jour : {lastUpdated.toLocaleTimeString()}</span>}
             </div>
+            <div className="stat-row">
+              <div style={styles.metricCardSmall}>
+                <div style={{ fontSize: 12, color: '#6b7280' }}>Total votants</div>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>{voters.length}</div>
+              </div>
+              <div style={styles.metricCardSmall}>
+                <div style={{ fontSize: 12, color: '#6b7280' }}>Ont voté</div>
+                <div style={{ fontSize: 18, fontWeight: 700 }}>{election.voted_voters_count ?? 0}</div>
+              </div>
+            </div>
+            <h1 className="page-title">{election.title}</h1>
             </div>
           </div>
           <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
         </div>
         <div className="page-head__side">
-          <div className="stat-row">
-            <div style={styles.metricCardSmall}>
-              <div style={{ fontSize: 12, color: '#6b7280' }}>Total votants</div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>{voters.length}</div>
-            </div>
-            <div style={styles.metricCardSmall}>
-              <div style={{ fontSize: 12, color: '#6b7280' }}>Ont voté</div>
-              <div style={{ fontSize: 18, fontWeight: 700 }}>{election.voted_voters_count ?? 0}</div>
-            </div>
-          </div>
 
           <div className="action-stack">
             { /* Open/Close election button */ }

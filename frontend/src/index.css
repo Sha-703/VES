@@ -1397,3 +1397,8 @@ button:disabled, .button:disabled {
 .manage-hero__right { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; min-width: 0; }
 .manage-hero__right .page-title { margin: 0; }
 .manage-hero__right .manage-hero__meta { justify-content: flex-end; }
+
+.manage-hero__right { flex-direction: row !important; align-items: center; gap: 14px; }
+.manage-hero__right .stat-row { margin-top: 0; flex: none; }
+.manage-hero__right .manage-hero__meta { flex: none; }
+@media (max-width: 1100px) { .manage-hero__right { flex-wrap: wrap; justify-content: flex-end; } }
