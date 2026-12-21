@@ -56,7 +56,7 @@ function AppRoutes() {
       {/* Page de vérification supprimée : les utilisateurs peuvent se connecter immédiatement après l'inscription */}
       <Route path="/institution/dashboard" element={<InstitutionDashboard />} />
       <Route path="/institution/imports" element={<ImportHistory />} />
-      {/* <Route path="/institution/settings" element={<InstitutionSettings />} /> */}
+      <Route path="/institution/settings" element={<InstitutionSettings />} />
       <Route path="/institution/election/new" element={<CreateElection />} />
       <Route path="/institution/election/:electionId" element={<ManageElection />} />
       <Route path="/institution/election/:electionId/candidates" element={<ManageCandidates />} />

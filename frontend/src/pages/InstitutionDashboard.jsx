@@ -285,7 +285,8 @@ export default function InstitutionDashboard() {
         </div>
         <div className="dash-hero__actions">
           <button onClick={() => navigate('/institution/election/new')} className="btn-primary btn-lg">+ Créer une élection</button>
-          <button onClick={handleLogout} className="dash-hero__logout">Déconnexion</button>
+          <button onClick={() => navigate('/institution/settings')} className="dash-hero__ghost" title="Paramètres de l'institution et du vote">Paramètres</button>
+          <button onClick={handleLogout} className="dash-hero__ghost">Déconnexion</button>
         </div>
       </header>
 
