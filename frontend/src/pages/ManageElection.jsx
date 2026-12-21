@@ -265,10 +265,9 @@ export default function ManageElection() {
     <div className="page-wrap manage-page">
       <div className="page-head manage-hero">
         <div className="page-head__main">
-          <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
-          <h1 className="page-title">{election.title}</h1>
-          <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
-          <div className="manage-hero__meta">
+          <div className="manage-hero__top">
+            <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
+            <div className="manage-hero__meta">
             <span className="status-chip" style={{ ...styles.statusBadge, background: 'rgba(255,255,255,0.18)', color: '#fff' }}>
               <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
                 <circle cx="4" cy="4" r="4" fill={(election?.is_open || (ballots && ballots.some(b => b.status === 'open'))) ? '#10b981' : '#9ca3af'} />
@@ -277,7 +276,10 @@ export default function ManageElection() {
             </span>
             {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
             {lastUpdated && <span className="manage-hero__updated">Dernière mise à jour : {lastUpdated.toLocaleTimeString()}</span>}
+            </div>
           </div>
+          <h1 className="page-title">{election.title}</h1>
+          <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
         </div>
         <div className="page-head__side">
           <div className="stat-row">

@@ -1352,3 +1352,10 @@ button:disabled, .button:disabled {
 }
 .app-main { padding-bottom: 130px; }
 @media (max-width: 600px) { .app-main { padding-bottom: 160px; } }
+
+.manage-hero__top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.manage-hero__top .backBtn { margin: 0; }
+.manage-hero .page-head__side { flex: 1 1 100% !important; min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: end; }
+.manage-hero .stat-row { margin-top: 0; }
+.manage-hero .action-stack { justify-content: flex-start; }
+@media (max-width: 900px) { .manage-hero .page-head__side { grid-template-columns: minmax(0, 1fr); } }
