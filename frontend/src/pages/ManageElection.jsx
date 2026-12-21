@@ -276,7 +276,7 @@ export default function ManageElection() {
               {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? 'Ouverte' : 'Fermée'}
             </span>
             {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
-            {lastUpdated && <span className="manage-hero__updated">Dernière mise à jour : {lastUpdated.toLocaleTimeString()}</span>}
+            {lastUpdated && <span className="manage-hero__updated">Maj {lastUpdated.toLocaleTimeString()}</span>}
             </div>
             <div className="stat-row">
               <div style={styles.metricCardSmall}>

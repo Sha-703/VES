@@ -1417,3 +1417,10 @@ button:disabled, .button:disabled {
   .manage-hero__updated { display: none; }
   .manage-hero__right .page-title { max-width: 160px; }
 }
+
+.manage-hero__top > button { flex: none; }
+.manage-hero__right { min-width: 0; flex: 1 1 auto; justify-content: flex-end; overflow: hidden; }
+.manage-hero__right > * { min-width: 0; }
+.manage-hero__right .page-title { flex: none !important; max-width: none !important; }
+.manage-hero__right .stat-row { flex: none !important; }
+.manage-hero__right .manage-hero__meta { flex: 1 1 auto !important; overflow: hidden; text-overflow: ellipsis; }
