@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { institutionLogin, consumeSessionExpired } from '../services/api';
 import { useNavigate, Link } from 'react-router-dom';
 import { FormField, FormContainer, Alert } from '../components/FormComponents';
+import AuthLayout from '../components/AuthLayout';
 
 export default function InstitutionLogin() {
   const [form, setForm] = useState({ institution_name: '', password: '' });
@@ -44,7 +45,8 @@ export default function InstitutionLogin() {
   };
 
   return (
-    <FormContainer title="Connexion Institution" onSubmit={handleSubmit} submitText="Se connecter" loading={loading}>
+    <AuthLayout>
+    <FormContainer title="Connexion Institution" onSubmit={handleSubmit} submitText="Se connecter" loading={loading} fullScreen>
       {error && <Alert type="error">{error}</Alert>}
       {/* Vérification supprimée */}
       <FormField
@@ -66,5 +68,6 @@ export default function InstitutionLogin() {
         <p>Pas encore inscrit ? <Link to="/institution/register">Créer un compte</Link></p>
       </div>
     </FormContainer>
+    </AuthLayout>
   );
 }

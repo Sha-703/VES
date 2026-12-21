@@ -32,18 +32,26 @@ export function FormField({ label, type = 'text', name, value, onChange, require
   );
 }
 
-export function FormContainer({ children, title, onSubmit, submitText = 'Soumettre', loading = false }) {
+export function FormContainer({ children, title, onSubmit, submitText = 'Soumettre', loading = false, fullScreen = false }) {
+  const content = (
+    <div className={fullScreen ? 'auth-form-card' : 'form-container'}>
+      {title && <h2 style={{ marginTop: 0 }}>{title}</h2>}
+      <form onSubmit={onSubmit}>
+        {children}
+        <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: fullScreen ? undefined : '20px' }}>
+          {loading ? 'Traitement...' : submitText}
+        </button>
+      </form>
+    </div>
+  );
+
+  if (fullScreen) {
+    return <div className="auth-form-shell">{content}</div>;
+  }
+
   return (
     <div className="flex-center" style={{ padding: '20px' }}>
-      <div className="form-container">
-        {title && <h2 style={{ marginTop: 0 }}>{title}</h2>}
-        <form onSubmit={onSubmit}>
-          {children}
-          <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: '20px' }}>
-            {loading ? 'Traitement...' : submitText}
-          </button>
-        </form>
-      </div>
+      {content}
     </div>
   );
 }

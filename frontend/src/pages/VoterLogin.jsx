@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { voterLogin, consumeSessionExpired } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { FormField, FormContainer, Alert } from '../components/FormComponents';
+import AuthLayout from '../components/AuthLayout';
 
 export default function VoterLogin() {
   const [form, setForm] = useState({ identifier: '', institution_id: '', email: '', access_code: '' });
@@ -46,7 +47,8 @@ export default function VoterLogin() {
   };
 
   return (
-    <FormContainer title="Connexion Électeur" onSubmit={handleSubmit} submitText="Se connecter" loading={loading}>
+    <AuthLayout>
+    <FormContainer title="Connexion Électeur" onSubmit={handleSubmit} submitText="Se connecter" loading={loading} fullScreen>
       {error && <Alert type="error">{error}</Alert>}
       <FormField
         label="Numéro établissement"
@@ -87,5 +89,6 @@ export default function VoterLogin() {
         onChange={handleChange}
       />
     </FormContainer>
+    </AuthLayout>
   );
 }

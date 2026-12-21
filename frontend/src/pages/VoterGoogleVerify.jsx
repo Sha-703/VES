@@ -3,6 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { GoogleLogin } from '@react-oauth/google';
 import { FormContainer, Alert, FormField } from '../components/FormComponents';
+import AuthLayout from '../components/AuthLayout';
 import { voterLogin } from '../services/api';
 
 export default function VoterGoogleVerify() {
@@ -45,7 +46,8 @@ export default function VoterGoogleVerify() {
   };
 
   return (
-    <FormContainer title="Vérification Google" submitText={null} loading={loading}>
+    <AuthLayout>
+    <FormContainer title="Vérification Google" submitText={null} loading={loading} fullScreen>
       {error && <Alert type="error">{error}</Alert>}
       <div style={{ margin: '20px 0', textAlign: 'center' }}>
         <GoogleLogin
@@ -58,5 +60,6 @@ export default function VoterGoogleVerify() {
         </div>
       </div>
     </FormContainer>
+    </AuthLayout>
   );
 }
