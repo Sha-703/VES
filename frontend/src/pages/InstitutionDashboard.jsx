@@ -289,23 +289,28 @@ export default function InstitutionDashboard() {
 
       <section className="dash-section" aria-label="Statistiques">
         <Suspense fallback={<LoadingBlock message="Chargement des graphiques…" />}>
-          <DashboardCharts elections={elections} eligibleVoters={voterSummary ? voterSummary.eligible_voters : null} />
+          <DashboardCharts
+            elections={elections}
+            eligibleVoters={voterSummary ? voterSummary.eligible_voters : null}
+            toolbar={
+              <div className="toolbar__controls">
+                <input aria-label="Rechercher une élection par titre" placeholder="Rechercher par titre…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                <select aria-label="Filtrer par type de scrutin" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+                  <option value="">Tous types de scrutin</option>
+                  <option value="majoritaire_1tour">Majoritaire — 1 tour</option>
+                  <option value="majoritaire_2tours">Majoritaire — 2 tours</option>
+                </select>
+              </div>
+            }
+          />
         </Suspense>
       </section>
 
       <section className="dash-section" aria-label="Vos élections">
-        <div className="dash-section__head dash-section__head--toolbar">
+        <div className="dash-section__head">
           <div>
             <h2 className="dash-section__title">Vos élections</h2>
             <p className="dash-section__subtitle">Gérez et suivez chaque scrutin</p>
-          </div>
-          <div className="toolbar__controls">
-            <input aria-label="Rechercher une élection par titre" placeholder="Rechercher par titre…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-            <select aria-label="Filtrer par type de scrutin" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
-              <option value="">Tous types de scrutin</option>
-              <option value="majoritaire_1tour">Majoritaire — 1 tour</option>
-              <option value="majoritaire_2tours">Majoritaire — 2 tours</option>
-            </select>
           </div>
         </div>
 

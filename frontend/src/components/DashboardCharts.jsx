@@ -85,7 +85,7 @@ function ChartCard({ title, summary, children, extra }) {
   );
 }
 
-export default function DashboardCharts({ elections = [], eligibleVoters = null }) {
+export default function DashboardCharts({ elections = [], eligibleVoters = null, toolbar = null }) {
   const [selectedId, setSelectedId] = useState('');
   const [timeline, setTimeline] = useState([]);
 
@@ -219,9 +219,12 @@ export default function DashboardCharts({ elections = [], eligibleVoters = null 
     <section aria-label="Statistiques" style={{ marginBottom: 18 }}>
       <div className="flex-between" style={{ marginBottom: 12 }}>
         <h2 style={{ margin: 0 }}>Statistiques</h2>
-        {elections.length > MAX_ELECTIONS_SHOWN && (
-          <span className="muted" style={{ fontSize: 13 }}>Participation : les {MAX_ELECTIONS_SHOWN} élections les plus récentes</span>
-        )}
+        <div className="charts-toolbar">
+          {toolbar}
+          {elections.length > MAX_ELECTIONS_SHOWN && (
+            <span className="muted" style={{ fontSize: 13 }}>Participation : les {MAX_ELECTIONS_SHOWN} élections les plus récentes</span>
+          )}
+        </div>
       </div>
       <div className="chart-grid">
         <ChartCard title="Participation par élection" summary={participationSummary}>
