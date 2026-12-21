@@ -7,6 +7,7 @@ import RegistrationSettings from '../components/RegistrationSettings';
 import StationsPanel from '../components/StationsPanel';
 import PaperResultsPanel from '../components/PaperResultsPanel';
 import ElectionAuditLog from '../components/ElectionAuditLog';
+import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 const styles = {
   container: { padding: 24, maxWidth: 1100, margin: '16px auto 48px', background: '#fff', borderRadius: 12, boxShadow: '0 6px 20px rgba(15,23,42,0.06)' },
@@ -57,6 +58,7 @@ export default function ManageElection() {
   const [extendOpen, setExtendOpen] = useState(false);
   const [extendForm, setExtendForm] = useState({ end: '', reason: '' });
   const [extendLoading, setExtendLoading] = useState(false);
+  const [updateLoading, setUpdateLoading] = useState(false);
   const [extendError, setExtendError] = useState('');
 
   
@@ -133,6 +135,7 @@ export default function ManageElection() {
   const handleUpdateElection = async (e) => {
     e.preventDefault();
     setError('');
+    setUpdateLoading(true);
     try {
       await updateElection(electionId, { title: editForm.title, description: editForm.description });
       setEditModalOpen(false);
@@ -140,6 +143,8 @@ export default function ManageElection() {
       await loadData();
     } catch (err) {
       setError(await errorDetail(err, 'Impossible de mettre à jour l\'élection.'));
+    } finally {
+      setUpdateLoading(false);
     }
   };
 
@@ -218,7 +223,7 @@ export default function ManageElection() {
         </div>
       );
     }
-    return <div style={{ padding: 40, textAlign: 'center' }}>Chargement…</div>;
+    return <LoadingBlock message="Chargement de l'élection…" />;
   }
 
   const filteredVoters = voters.filter(v => !voterSearch || `${v.name} ${v.identifier}`.toLowerCase().includes(voterSearch.toLowerCase()));
@@ -263,7 +268,7 @@ export default function ManageElection() {
           <div className="action-stack">
             { /* Open/Close election button */ }
             {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? (
-              <button className="btn-danger" style={{ width: '100%' }} disabled={openLoading} onClick={async () => {
+              <LoadingButton className="btn-danger" style={{ width: '100%' }} loading={openLoading} onClick={async () => {
                 setOpenLoading(true);
                 try {
                   const resp = await closeElection(electionId);
@@ -300,9 +305,9 @@ export default function ManageElection() {
                 } finally {
                   setOpenLoading(false);
                 }
-              }}>{openLoading ? 'Fermeture…' : 'Fermer'}</button>
+              }}>Fermer</LoadingButton>
             ) : (
-              <button className="btn-success" style={{ width: '100%' }} disabled={openLoading} onClick={async () => {
+              <LoadingButton className="btn-success" style={{ width: '100%' }} loading={openLoading} onClick={async () => {
                 setOpenLoading(true);
                 try {
                   // ouvrir immédiatement pour rendre les scrutins disponibles maintenant
@@ -342,7 +347,7 @@ export default function ManageElection() {
                 } finally {
                   setOpenLoading(false);
                 }
-              }}>{openLoading ? 'Ouverture…' : 'Ouvrir'}</button>
+              }}>Ouvrir</LoadingButton>
             )}
 
             {/* show operation feedback */}
@@ -362,7 +367,7 @@ export default function ManageElection() {
                 <input value={editForm.description} onChange={(e) => setEditForm((s) => ({ ...s, description: e.target.value }))} placeholder="Description" />
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
                   <button type="button" className="btn-secondary" onClick={() => setEditModalOpen(false)}>Annuler</button>
-                  <button type="submit" className="btn-success">Enregistrer</button>
+                  <LoadingButton type="submit" className="btn-success" loading={updateLoading} loadingText="Enregistrement…">Enregistrer</LoadingButton>
                 </div>
               </form>
             </Modal>
@@ -377,7 +382,7 @@ export default function ManageElection() {
                 <textarea id="extend-reason" rows={3} value={extendForm.reason} onChange={(e) => setExtendForm((s) => ({ ...s, reason: e.target.value }))} placeholder="Ex. : coupure internet sur le campus ce matin" required minLength={5} />
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
                   <button type="button" className="btn-secondary" onClick={() => setExtendOpen(false)}>Annuler</button>
-                  <button type="submit" className="btn-primary" disabled={extendLoading}>{extendLoading ? 'Enregistrement…' : 'Prolonger'}</button>
+                  <LoadingButton type="submit" className="btn-primary" loading={extendLoading} loadingText="Enregistrement…">Prolonger</LoadingButton>
                 </div>
               </form>
             </Modal>
@@ -386,7 +391,7 @@ export default function ManageElection() {
               <p>Voulez-vous supprimer cette élection ? Cette action supprimera les scrutins et candidats associés.</p>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
                 <button className="btn-secondary" onClick={() => setDeleteModalOpen(false)}>Annuler</button>
-                <button className="btn-danger" onClick={confirmDeleteElection} disabled={deleteLoading}>{deleteLoading ? 'Suppression…' : 'Supprimer'}</button>
+                <LoadingButton className="btn-danger" onClick={confirmDeleteElection} loading={deleteLoading} loadingText="Suppression…">Supprimer</LoadingButton>
               </div>
             </Modal>
 

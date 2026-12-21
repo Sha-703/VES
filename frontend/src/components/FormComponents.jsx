@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import logo from '../assets/logo-white.svg';
 import { API_HOST } from '../services/api';
+import { LoadingButton } from './Loading';
 
 export function FormField({ label, type = 'text', name, value, onChange, required = false, rows = null, ...props }) {
   return (
@@ -37,10 +38,17 @@ export function FormContainer({ children, title, onSubmit, submitText = 'Soumett
     <div className={fullScreen ? 'auth-form-card' : 'form-container'}>
       {title && <h2 style={{ marginTop: 0 }}>{title}</h2>}
       <form onSubmit={onSubmit}>
-        {children}
-        <button type="submit" disabled={loading} className="btn-primary" style={{ width: '100%', marginTop: fullScreen ? undefined : '20px' }}>
-          {loading ? 'Traitement...' : submitText}
-        </button>
+        <fieldset disabled={loading} className="ves-form-fields">{children}</fieldset>
+        <LoadingButton
+          type="submit"
+          loading={loading}
+          loadingText="Traitement…"
+          disabled={loading}
+          className="btn-primary"
+          style={{ width: '100%', marginTop: fullScreen ? undefined : '20px' }}
+        >
+          {submitText}
+        </LoadingButton>
       </form>
     </div>
   );
@@ -231,7 +239,7 @@ export function CandidateForm({ initial = {}, onSubmit, onCancel, submitText = '
         📸 Formats autorisés : JPEG, PNG, WebP, GIF • Taille max : 5 MB
       </div>
       <div style={{ display: 'flex', gap: 8 }}>
-        <button type="submit" className="btn-primary" disabled={isLoading}>{isLoading ? 'En cours...' : submitText}</button>
+        <LoadingButton type="submit" className="btn-primary" loading={isLoading} loadingText="En cours…">{submitText}</LoadingButton>
         <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>Annuler</button>
       </div>
     </form>

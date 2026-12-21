@@ -906,3 +906,39 @@ button:disabled, .button:disabled {
   .auth-form-card .form-group label { font-size: 0.8rem; }
   .auth-form-card input, .auth-form-card textarea, .auth-form-card select { padding: 7px 10px; }
 }
+
+/* ===== États de chargement ===== */
+.ves-spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: ves-spin 0.7s linear infinite;
+}
+.ves-spinner--small { width: 13px; height: 13px; border-width: 2px; }
+@keyframes ves-spin { to { transform: rotate(360deg); } }
+
+.ves-loading-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.ves-loading-button:disabled { opacity: 0.7; cursor: not-allowed; }
+
+.ves-loading-block {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 32px 16px;
+  text-align: center;
+  color: var(--text-light);
+}
+.ves-loading-block .ves-spinner { color: var(--primary); }
+
+.ves-form-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ves-form-fields:disabled { opacity: 0.65; }

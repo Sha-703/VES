@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createElection } from '../services/api';
 import { Alert } from '../components/FormComponents';
+import { LoadingButton } from '../components/Loading';
 
 export default function CreateElection() {
   const navigate = useNavigate();
@@ -100,7 +101,7 @@ export default function CreateElection() {
               <div style={{ marginTop: 18 }}>
                 <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 8 }}>Actions</div>
                 <div className="btn-row">
-                  <button type="submit" className="btn-primary" disabled={loading} style={{ padding: '10px 14px', fontSize: 14 }}>{loading ? 'Création…' : 'Créer l\'élection'}</button>
+                  <LoadingButton type="submit" className="btn-primary" loading={loading} loadingText="Création…" style={{ padding: '10px 14px', fontSize: 14 }}>Créer l'élection</LoadingButton>
                   <button type="button" className="btn-secondary" onClick={() => navigate('/institution/dashboard')} style={{ padding: '10px 14px', fontSize: 14 }}>Annuler</button>
                 </div>
                 {/* Elections are created closed by default. Use the Manage Election page to open them. */}

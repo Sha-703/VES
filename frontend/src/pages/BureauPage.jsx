@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert } from '../components/FormComponents';
 import { bureauLogin, bureauMe, bureauSubmit, errorDetail } from '../services/api';
+import { LoadingButton } from '../components/Loading';
 
 const STATUS = {
   open: { cls: 'status-chip--closed', label: 'En cours de saisie' },
@@ -70,7 +71,7 @@ export default function BureauPage() {
         {error && <Alert type="error">{error}</Alert>}
         <div className="form-group"><label htmlFor="bureau-key">Clé de saisie</label>
           <input id="bureau-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required /></div>
-        <button className="btn-primary btn-block" disabled={busy}>{busy ? 'Connexion…' : 'Continuer'}</button>
+        <LoadingButton className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Continuer</LoadingButton>
       </form>
     );
   }
@@ -124,7 +125,7 @@ export default function BureauPage() {
             </table>
             <div className="btn-row" style={{ justifyContent: 'center', width: '100%' }}>
               <button className="btn-secondary kiosk__action" onClick={() => setReview(false)} disabled={busy}>Corriger</button>
-              <button className="btn-success kiosk__action" onClick={submit} disabled={busy}>{busy ? 'Envoi…' : 'Envoyer ma saisie'}</button>
+              <LoadingButton className="btn-success kiosk__action" onClick={submit} loading={busy} loadingText="Envoi…">Envoyer ma saisie</LoadingButton>
             </div>
           </div>
         </div>

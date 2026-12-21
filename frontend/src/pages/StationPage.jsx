@@ -5,6 +5,7 @@ import { errorDetail, stationBundle, stationCancel, stationCast, stationCheckin,
 import {
   addBallot, addCheckin, allItems, cryptoAvailable, loadBundle, locallyCheckedIn, pendingCounts, removeItems, saveBundle, searchRoll, warmOfflineCache,
 } from '../services/offlineStation';
+import { LoadingButton } from '../components/Loading';
 
 const photoUrl = (p) => (!p ? null : p.startsWith('http') || p.startsWith('blob:') ? p : `${API_HOST}${p}`);
 const STATE_LABEL = { ok: 'Peut voter', waiting: 'Pointé — en cours', voted: 'A déjà voté' };
@@ -177,7 +178,7 @@ export default function StationPage() {
           <label htmlFor="station-key">Clé du poste</label>
           <input id="station-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required />
         </div>
-        <button className="btn-primary btn-block" disabled={busy}>{busy ? 'Connexion…' : 'Ouvrir le poste'}</button>
+        <LoadingButton className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Ouvrir le poste</LoadingButton>
         {hasPending && <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{pending.checkins} vote(s) enregistré(s) hors ligne attendent d'être envoyés : connectez-vous pour les synchroniser.</p>}
         {!online && <p className="muted" style={{ fontSize: 13 }}>Pas de connexion : la clé ne peut pas être vérifiée.</p>}
       </form>
@@ -222,7 +223,7 @@ export default function StationPage() {
             {error && <Alert type="error">{error}</Alert>}
             <div className="btn-row" style={{ justifyContent: 'center', width: '100%' }}>
               <button className="btn-secondary kiosk__action" onClick={() => setChoice(undefined)} disabled={busy}>Changer</button>
-              <button className="btn-success kiosk__action" onClick={confirm} disabled={busy}>{busy ? 'Enregistrement…' : 'Confirmer mon vote'}</button>
+              <LoadingButton className="btn-success kiosk__action" onClick={confirm} loading={busy} loadingText="Enregistrement…">Confirmer mon vote</LoadingButton>
             </div>
           </div>
         )}
@@ -256,8 +257,8 @@ export default function StationPage() {
             {bundle && <div className="muted" style={{ fontSize: 12 }}>Prêt hors ligne : {bundle.roll.length} électeurs · {new Date(bundle.generated_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>}
           </div>
           <div className="btn-row">
-            <button className="btn-secondary btn-small" onClick={prepare} disabled={busy || !online}>{bundle ? 'Actualiser les données' : 'Préparer le mode hors ligne'}</button>
-            <button className="btn-primary btn-small" onClick={syncNow} disabled={syncing || !online || !hasPending}>{syncing ? 'Envoi…' : 'Synchroniser'}</button>
+            <LoadingButton className="btn-secondary btn-small" onClick={prepare} loading={busy} disabled={!online} loadingText="Préparation…">{bundle ? 'Actualiser les données' : 'Préparer le mode hors ligne'}</LoadingButton>
+            <LoadingButton className="btn-primary btn-small" onClick={syncNow} loading={syncing} disabled={!online || !hasPending} loadingText="Envoi…">Synchroniser</LoadingButton>
           </div>
         </div>
         <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, cursor: 'pointer', fontSize: 14 }}>

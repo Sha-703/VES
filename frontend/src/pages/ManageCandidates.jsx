@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getElection, addCandidate, updateCandidate, deleteCandidate, errorDetail } from '../services/api';
 import { CandidateCard, CandidateForm, Alert, Modal, Pagination } from '../components/FormComponents';
+import { LoadingBlock } from '../components/Loading';
 
 export default function ManageCandidates() {
   const { electionId } = useParams();
@@ -130,7 +131,7 @@ export default function ManageCandidates() {
     }
   };
 
-  if (!election) return <div>Chargement...</div>;
+  if (!election) return <LoadingBlock message="Chargement des candidats…" />;
 
   const electionCandidates = election.candidates || [];
 

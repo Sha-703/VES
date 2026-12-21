@@ -4,6 +4,7 @@ import { getElectionResults, getElectionTimeline, advanceToRound2, downloadProce
 import { Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Card, Modal, Alert } from '../components/FormComponents';
+import { LoadingButton } from '../components/Loading';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
@@ -452,7 +453,7 @@ export default function ElectionResults() {
                     </>
                   )}
                   <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                    <button type="submit" className="btn-primary" disabled={advBusy || advForm.selected.length < 2 || !advForm.end}>{advBusy ? 'Ouverture…' : 'Ouvrir le 2e tour'}</button>
+                    <LoadingButton type="submit" className="btn-primary" loading={advBusy} disabled={advForm.selected.length < 2 || !advForm.end} loadingText="Ouverture…">Ouvrir le 2e tour</LoadingButton>
                     <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>Annuler</button>
                   </div>
                 </div>

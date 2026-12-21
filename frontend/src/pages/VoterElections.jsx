@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { getElections, checkHasVoted } from '../services/api';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Alert } from '../components/FormComponents';
+import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 // Dates affichées en français quel que soit le réglage du navigateur
 const formatDate = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
@@ -12,6 +13,8 @@ export default function VoterElections() {
   const [ballots, setBallots] = useState([]);
   const [elections, setElections] = useState([]);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [participatingId, setParticipatingId] = useState(null);
   const navigate = useNavigate();
   const voterName = localStorage.getItem('voter_name');
 
@@ -26,6 +29,7 @@ export default function VoterElections() {
   }, []);
 
   const loadBallots = async (institutionId = null) => {
+    setLoading(true);
     try {
       // Endpoints 'ballot' supprimés ; on liste les élections de l'institution et on affiche celles qui sont ouvertes
       const erez = await getElections(institutionId);
@@ -53,6 +57,8 @@ export default function VoterElections() {
       setElections(openElections);
     } catch (err) {
       setError('Erreur de chargement');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -72,6 +78,7 @@ export default function VoterElections() {
       return;
     }
 
+    setParticipatingId(election.id);
     try {
       const res = await checkHasVoted(voterId, election.id);
       if (res && res.data && res.data.voted) {
@@ -83,6 +90,8 @@ export default function VoterElections() {
     } catch (err) {
       // if the backend returns 400/404 or other, show a friendly message
       setError(err?.response?.data?.detail || 'Impossible de vérifier le statut de vote.');
+    } finally {
+      setParticipatingId(null);
     }
   };
 
@@ -104,7 +113,9 @@ export default function VoterElections() {
         {justVoted && <Alert type="success">Votre vote a bien été enregistré. Merci de votre participation !</Alert>}
         {error && <Alert type="error">{error}</Alert>}
 
-        {ballots.length === 0 ? (
+        {loading ? (
+          <LoadingBlock message="Chargement des scrutins…" />
+        ) : ballots.length === 0 ? (
           // S'il n'y a pas de scrutins, afficher les élections ouvertes pour permettre le vote au niveau de l'élection
           elections.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: '60px 20px' }}>
@@ -130,7 +141,7 @@ export default function VoterElections() {
                   </div>
 
                   <div className="voter-election-cta">
-                    <button onClick={() => handleParticipate(election)} className="btn-primary large">Participer</button>
+                    <LoadingButton onClick={() => handleParticipate(election)} className="btn-primary large" loading={participatingId === election.id} loadingText="Vérification…">Participer</LoadingButton>
                   </div>
                 </article>
               ))}
@@ -156,7 +167,7 @@ export default function VoterElections() {
                 </div>
 
                 <div className="voter-election-cta">
-                  <button onClick={() => handleParticipate(ballot)} className="btn-primary large">Participer</button>
+                  <LoadingButton onClick={() => handleParticipate(ballot)} className="btn-primary large" loading={participatingId === ballot.id} loadingText="Vérification…">Participer</LoadingButton>
                 </div>
               </article>
             ))}

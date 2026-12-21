@@ -81,7 +81,7 @@ export default function InstitutionSettings() {
       {success && <Alert type="success">{success}</Alert>}
 
       <Card>
-        <FormContainer onSubmit={onSubmit} submitText={loading ? 'Enregistrement…' : 'Enregistrer'}>
+        <FormContainer onSubmit={onSubmit} submitText="Enregistrer" loading={loading}>
           <FormField label="Nom de l'institution" name="name" value={form.name} onChange={onChange} required />
           <FormField label="Adresse e-mail" name="email" value={form.email} onChange={onChange} type="email" />
           <FormField label="Nouveau mot de passe" name="password" value={form.password} onChange={onChange} type="password" helpText="Laisser vide pour conserver l'ancien mot de passe." />

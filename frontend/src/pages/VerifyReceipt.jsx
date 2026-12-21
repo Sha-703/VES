@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert } from '../components/FormComponents';
 import { verifyReceipt } from '../services/api';
+import { LoadingButton } from '../components/Loading';
 
 /** Page publique : vérifie qu'une référence d'attestation est authentique (sans identité ni choix). */
 export default function VerifyReceipt() {
@@ -43,7 +44,7 @@ export default function VerifyReceipt() {
           <label htmlFor="ref">Référence</label>
           <input id="ref" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="VES-12-345-ABCDEF1234" autoComplete="off" spellCheck={false} />
         </div>
-        <button type="submit" className="btn-primary btn-block" disabled={loading || !ref.trim()}>{loading ? 'Vérification…' : 'Vérifier'}</button>
+        <LoadingButton type="submit" className="btn-primary btn-block" loading={loading} disabled={!ref.trim()} loadingText="Vérification…">Vérifier</LoadingButton>
       </form>
       <div style={{ marginTop: 16 }} aria-live="polite">
         {error && <Alert type="error">{error}</Alert>}

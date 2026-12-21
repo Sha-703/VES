@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { getMyInstitution, getImportFiles, deleteImportFile, forceDeleteImportFile } from '../services/api';
 import { useNavigate } from 'react-router-dom';
 import { Modal, Alert } from '../components/FormComponents';
+import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 export default function ImportHistory() {
   const [institution, setInstitution] = useState(null);
@@ -92,7 +93,7 @@ export default function ImportHistory() {
     }
   };
 
-  if (loading) return <div>Chargement...</div>;
+  if (loading) return <LoadingBlock message="Chargement des imports…" />;
 
   return (
     <div style={{ padding: 20, maxWidth: 1000, margin: '0 auto' }}>
@@ -116,7 +117,7 @@ export default function ImportHistory() {
           )}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
             <button className="btn-secondary" onClick={() => setForceModalOpen(false)}>Annuler</button>
-            <button className="btn-danger" onClick={handleForceDelete} disabled={forceLoading}>{forceLoading ? 'Suppression…' : 'Forcer la suppression'}</button>
+            <LoadingButton className="btn-danger" onClick={handleForceDelete} loading={forceLoading} loadingText="Suppression…">Forcer la suppression</LoadingButton>
           </div>
         </div>
       </Modal>

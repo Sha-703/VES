@@ -6,6 +6,7 @@ import { FormContainer, FormField, Card, Alert } from '../components/FormCompone
 // Graphiques chargés à part (Chart.js) pour afficher d'abord les cartes
 const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
 import AccessCodesCard from '../components/AccessCodesCard';
+import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 const styles = {
   container: {
@@ -242,7 +243,7 @@ export default function InstitutionDashboard() {
   };
 
   if (!institution) {
-    return <div>Chargement...</div>;
+    return <LoadingBlock message="Chargement du tableau de bord…" />;
   }
 
   // Métriques dérivées
@@ -388,7 +389,7 @@ export default function InstitutionDashboard() {
 
           {/* Droite : boutons d'action */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end', flex: '0 0 auto' }}>
-            <button type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} disabled={importLoading || !selectedFile} style={{ padding: '8px 12px', fontSize: 14 }}>{importLoading ? 'Import…' : 'Importer'}</button>
+            <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…" style={{ padding: '8px 12px', fontSize: 14 }}>Importer</LoadingButton>
             <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} style={{ padding: '8px 12px', fontSize: 14 }} disabled={!selectedFile}>Annuler</button>
           </div>
 

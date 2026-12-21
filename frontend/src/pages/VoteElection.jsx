@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { getElection, castVote, API_HOST } from '../services/api';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Alert, Modal } from '../components/FormComponents';
+import { LoadingButton } from '../components/Loading';
 
 export default function VoteElection() {
   const { electionId } = useParams();
@@ -176,14 +177,16 @@ export default function VoteElection() {
         </fieldset>
       </div>
 
-      <button
+      <LoadingButton
         onClick={askConfirmation}
-        disabled={!selectedCandidate || loading}
+        disabled={!selectedCandidate}
+        loading={loading}
+        loadingText="Envoi…"
         className="btn-success"
         style={{ width: '100%', marginTop: '30px', padding: '16px', fontSize: '1.1rem', fontWeight: 'bold' }}
       >
         ✓ Valider mon choix
-      </button>
+      </LoadingButton>
 
       <Modal title="Confirmer votre vote" open={confirmOpen} onClose={closeConfirm} initialFocusRef={confirmButtonRef}>
         <p style={{ color: 'var(--dark)', marginBottom: 8 }}>Vous allez voter pour :</p>
@@ -195,9 +198,9 @@ export default function VoteElection() {
           <button className="btn-secondary" onClick={closeConfirm} disabled={loading} style={{ flex: '1 1 160px' }}>
             Modifier mon choix
           </button>
-          <button ref={confirmButtonRef} className="btn-success" onClick={handleVote} disabled={loading} style={{ flex: '1 1 160px' }}>
-            {loading ? '⏳ Enregistrement…' : 'Valider définitivement'}
-          </button>
+          <LoadingButton ref={confirmButtonRef} className="btn-success" onClick={handleVote} loading={loading} loadingText="Enregistrement…" style={{ flex: '1 1 160px' }}>
+            Valider définitivement
+          </LoadingButton>
         </div>
       </Modal>
     </div>

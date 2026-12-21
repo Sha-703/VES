@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Alert } from '../components/FormComponents';
 import { errorDetail, getPublicElection, publicLogin, publicRegister } from '../services/api';
+import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 /** Charge les informations publiques d'un vote à partir du lien /e/<slug>. */
 function usePublicElection(slug) {
@@ -51,7 +52,7 @@ export function PublicElectionPage() {
   const { slug } = useParams();
   const { info, error } = usePublicElection(slug);
   if (error) return <div style={{ maxWidth: 560, margin: '0 auto' }}><Alert type="error">{error}</Alert></div>;
-  if (!info) return <div role="status" style={{ textAlign: 'center', padding: 40 }}>Chargement…</div>;
+  if (!info) return <LoadingBlock message="Chargement…" />;
   const canRegister = info.registration_state === 'open';
   const fmt = (d) => new Date(d).toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
   return (
@@ -81,7 +82,7 @@ export function PublicRegisterPage() {
   const [done, setDone] = useState(null);
 
   if (loadError) return <div style={{ maxWidth: 560, margin: '0 auto' }}><Alert type="error">{loadError}</Alert></div>;
-  if (!info) return <div role="status" style={{ textAlign: 'center', padding: 40 }}>Chargement…</div>;
+  if (!info) return <LoadingBlock message="Chargement…" />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -124,7 +125,7 @@ export function PublicRegisterPage() {
           <h2 style={{ marginTop: 0 }}>Inscription</h2>
           {error && <Alert type="error">{error}</Alert>}
           {info.fields.map((f) => <DynamicField key={f.key} field={f} value={values[f.key]} onChange={(v) => setValues((s) => ({ ...s, [f.key]: v }))} />)}
-          <button type="submit" className="btn-primary btn-block" disabled={loading}>{loading ? 'Envoi…' : "M'inscrire"}</button>
+          <LoadingButton type="submit" className="btn-primary btn-block" loading={loading} loadingText="Envoi…">M'inscrire</LoadingButton>
         </form>
       )}
     </div>
@@ -142,7 +143,7 @@ export function PublicLoginPage() {
   const [loading, setLoading] = useState(false);
 
   if (loadError) return <div style={{ maxWidth: 560, margin: '0 auto' }}><Alert type="error">{loadError}</Alert></div>;
-  if (!info) return <div role="status" style={{ textAlign: 'center', padding: 40 }}>Chargement…</div>;
+  if (!info) return <LoadingBlock message="Chargement…" />;
 
   const loginFields = info.fields.filter((f) => info.login_fields.includes(f.key));
   const submit = async (e) => {
@@ -173,7 +174,7 @@ export function PublicLoginPage() {
             <input id="access-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} required placeholder="XXXX-XXXX" />
           </div>
         )}
-        <button type="submit" className="btn-primary btn-block" disabled={loading}>{loading ? 'Connexion…' : 'Continuer'}</button>
+        <LoadingButton type="submit" className="btn-primary btn-block" loading={loading} loadingText="Connexion…">Continuer</LoadingButton>
         {info.registration_state === 'open' && <p style={{ marginBottom: 0, marginTop: 14 }}>Pas encore inscrit ? <Link to={`/e/${slug}/register`}>S'inscrire</Link></p>}
       </form>
     </div>
