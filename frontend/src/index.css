@@ -1287,3 +1287,20 @@ button:disabled, .button:disabled {
   .charts-toolbar, .charts-toolbar .toolbar__controls { width: 100%; justify-content: stretch; }
   .charts-toolbar .toolbar__controls input, .charts-toolbar .toolbar__controls select { flex: 1 1 100%; }
 }
+
+/* ===== Page de gestion d'une élection ===== */
+.manage-hero { background: linear-gradient(135deg, #0b3d91 0%, #0069d9 55%, #2f8fe6 100%); color: #fff; padding: 22px 24px; border-radius: 12px; margin-bottom: 18px; }
+.manage-hero h1, .manage-hero .page-title { color: #fff; margin: 8px 0 4px; }
+.manage-hero .page-head__main > div { color: rgba(255,255,255,0.85); }
+.manage-hero .status-chip { background: rgba(255,255,255,0.18); color: #fff; }
+.manage-hero .status-chip__dot { background: #fff; }
+.manage-hero button[style*="backBtn"], .manage-hero .backBtn { background: #fff !important; color: #0b3d91 !important; }
+.manage-hero .stat-row > div { background: #fff !important; border: 1px solid rgba(255,255,255,0.4); }
+.manage-hero .stat-row > div > div { color: #64748b !important; }
+.manage-hero .action-stack .btn-secondary, .manage-hero .action-stack .btn-primary,
+.manage-hero .action-stack .btn-success, .manage-hero .action-stack .btn-danger { border: 1px solid rgba(255,255,255,0.35); }
+
+.manage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.manage-grid > section, .manage-grid > .dash-tool-card { min-width: 0; margin-bottom: 0 !important; }
+.manage-voters { grid-column: 1 / -1; }
+@media (max-width: 1000px) { .manage-grid { grid-template-columns: minmax(0, 1fr); } }

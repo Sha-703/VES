@@ -262,8 +262,8 @@ export default function ManageElection() {
   const filteredVoters = voters.filter(v => !voterSearch || `${v.name} ${v.identifier}`.toLowerCase().includes(voterSearch.toLowerCase()));
 
   return (
-    <div className="page-wrap">
-      <div className="page-head">
+    <div className="page-wrap manage-page">
+      <div className="page-head manage-hero">
         <div className="page-head__main">
           <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
           <h1 className="page-title">{election.title}</h1>
@@ -439,7 +439,8 @@ export default function ManageElection() {
         </Alert>
       )}
 
-      <section className="dash-tool-card" style={{ marginBottom: 18 }}>
+      <div className="manage-grid">
+      <section className="dash-tool-card">
         <div className="dash-tool-card__head">
           <div>
             <h3>Importer des électeurs</h3>
@@ -476,7 +477,7 @@ export default function ManageElection() {
       {/* Votants tab removed per UX request; voters list shown by default */}
 
       {activeTab === 'voters' && (
-        <div style={styles.section}>
+        <section className="card manage-voters">
           <div className="toolbar">
             <h2 style={{ margin: 0 }}>Votants — {voters.length}</h2>
             <div className="toolbar__controls">
@@ -514,8 +515,9 @@ export default function ManageElection() {
             </div>
           )}
           {filteredVoters.length === 0 && <p style={{ textAlign: 'center', color: '#6b7280' }}>Aucun votant ne correspond à la recherche.</p>}
-        </div>
+        </section>
       )}
+      </div>
     </div>
   );
 }
