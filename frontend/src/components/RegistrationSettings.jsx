@@ -106,8 +106,9 @@ export default function RegistrationSettings({ election }) {
   };
 
   return (
+    <>
     <section className="card" style={{ marginBottom: 18 }} aria-labelledby="reg-title">
-      <h2 id="reg-title" style={{ marginTop: 0 }}>Inscription des électeurs et lien du vote</h2>
+      <h2 id="reg-title" style={{ marginTop: 0 }}>Inscription des électeurs</h2>
       {error && <Alert type="error">{error}</Alert>}
       {msg && <Alert type="success">{msg}</Alert>}
 
@@ -173,18 +174,6 @@ export default function RegistrationSettings({ election }) {
       )}
       <button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer les réglages'}</button>
 
-      <h3 style={{ marginBottom: 6 }}>Lien à partager</h3>
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-        {qr && <img src={qr} alt="QR code du lien de vote" width={150} height={150} />}
-        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
-          <code style={{ wordBreak: 'break-all', fontSize: 13 }}>{link}</code>
-          <div className="btn-row" style={{ marginTop: 8 }}>
-            <button className="btn-secondary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier le lien</button>
-            <button className="btn-secondary btn-small" onClick={poster}>Imprimer l'affiche (QR)</button>
-          </div>
-        </div>
-      </div>
-
       {cfg.registration_mode === 'open' && (
         <>
           <h3 style={{ marginBottom: 6 }}>Inscrits</h3>
@@ -227,5 +216,22 @@ export default function RegistrationSettings({ election }) {
         </>
       )}
     </section>
+
+    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="share-title">
+      <h2 id="share-title" style={{ marginTop: 0 }}>Lien du vote à partager</h2>
+      <h3 style={{ marginBottom: 6 }}>QR code et lien</h3>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
+        {qr && <img src={qr} alt="QR code du lien de vote" width={150} height={150} />}
+        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+          <code style={{ wordBreak: 'break-all', fontSize: 13 }}>{link}</code>
+          <div className="btn-row" style={{ marginTop: 8 }}>
+            <button className="btn-secondary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier le lien</button>
+            <button className="btn-secondary btn-small" onClick={poster}>Imprimer l'affiche (QR)</button>
+          </div>
+        </div>
+      </div>
+
+    </section>
+    </>
   );
 }
