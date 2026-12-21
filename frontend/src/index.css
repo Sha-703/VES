@@ -1304,3 +1304,14 @@ button:disabled, .button:disabled {
 .manage-grid > section, .manage-grid > .dash-tool-card { min-width: 0; margin-bottom: 0 !important; }
 .manage-voters { grid-column: 1 / -1; }
 @media (max-width: 1000px) { .manage-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.manage-hero .page-head__main { flex: 1 1 480px; }
+.manage-hero .page-head__side { flex: 0 1 440px; min-width: 300px; }
+.manage-hero__meta { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.manage-hero__updated { font-size: 12px; color: rgba(255,255,255,0.85); }
+.manage-hero .action-stack { flex-direction: row; flex-wrap: wrap; }
+.manage-hero .action-stack > * { width: auto !important; flex: 1 1 140px; }
+.manage-hero .action-stack > .btn-danger { flex-basis: 100%; }
+@media (max-width: 900px) {
+  .manage-hero .page-head__side { flex: 1 1 100%; min-width: 0; }
+}

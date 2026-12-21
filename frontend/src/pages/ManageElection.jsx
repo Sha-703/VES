@@ -267,26 +267,19 @@ export default function ManageElection() {
         <div className="page-head__main">
           <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
           <h1 className="page-title">{election.title}</h1>
-          {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
           <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
-        </div>
-        <div className="page-head__side">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              {lastUpdated && (
-                <div style={{ fontSize: 12, color: '#444' }}>Dernière mise à jour: <strong>{lastUpdated.toLocaleTimeString()}</strong></div>
-              )}
-            </div>
-
-          {/* status badge */}
-          <div style={{ marginBottom: 8 }}>
-            <div style={{ ...styles.statusBadge, background: (election?.is_open || (ballots && ballots.some(b => b.status === 'open'))) ? '#ecfdf5' : '#f3f4f6', color: (election?.is_open || (ballots && ballots.some(b => b.status === 'open'))) ? '#065f46' : '#374151' }}>
+          <div className="manage-hero__meta">
+            <span className="status-chip" style={{ ...styles.statusBadge, background: 'rgba(255,255,255,0.18)', color: '#fff' }}>
               <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
                 <circle cx="4" cy="4" r="4" fill={(election?.is_open || (ballots && ballots.some(b => b.status === 'open'))) ? '#10b981' : '#9ca3af'} />
               </svg>
               {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? 'Ouverte' : 'Fermée'}
-            </div>
+            </span>
+            {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
+            {lastUpdated && <span className="manage-hero__updated">Dernière mise à jour : {lastUpdated.toLocaleTimeString()}</span>}
           </div>
-
+        </div>
+        <div className="page-head__side">
           <div className="stat-row">
             <div style={styles.metricCardSmall}>
               <div style={{ fontSize: 12, color: '#6b7280' }}>Total votants</div>
