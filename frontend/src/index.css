@@ -1359,3 +1359,6 @@ button:disabled, .button:disabled {
 .manage-hero .stat-row { margin-top: 0; }
 .manage-hero .action-stack { justify-content: flex-start; }
 @media (max-width: 900px) { .manage-hero .page-head__side { grid-template-columns: minmax(0, 1fr); } }
+
+.settings-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.app-header { position: sticky; top: 0; z-index: 800; }

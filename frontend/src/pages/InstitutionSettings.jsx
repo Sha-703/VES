@@ -188,6 +188,22 @@ export default function InstitutionSettings() {
       </section>
 
       <div className="settings-grid" style={{ marginTop: 16 }}>
+        <div className="settings-main">
+        <section className="settings-card">
+          <div className="settings-card__head">
+            <h2>Identité de l'institution</h2>
+            <p>Nom affiché, contact et accès à l'espace institution.</p>
+          </div>
+          {inst ? (
+            <FormContainer onSubmit={onSubmit} submitText="Enregistrer" loading={loading}>
+              <FormField label="Nom de l'institution" name="name" value={form.name} onChange={onChange} required />
+              <FormField label="Adresse e-mail" name="email" value={form.email} onChange={onChange} type="email" />
+              <FormField label="Nouveau mot de passe" name="password" value={form.password} onChange={onChange} type="password" helpText="Laisser vide pour conserver l'ancien mot de passe." />
+              <FormField label="Confirmer le mot de passe" name="password_confirm" value={form.password_confirm} onChange={onChange} type="password" />
+            </FormContainer>
+          ) : <LoadingBlock message="Chargement…" />}
+        </section>
+
         <section className="settings-card">
           <div className="settings-card__head">
             <h2>Valeurs par défaut des nouvelles élections</h2>
@@ -195,17 +211,6 @@ export default function InstitutionSettings() {
           </div>
           {inst ? (
             <FormContainer onSubmit={onSubmit} submitText="Enregistrer" loading={loading}>
-              <h4 className="settings-group">Inscription</h4>
-              <label className="dash-field" htmlFor="default_registration_mode">Mode d'inscription par défaut</label>
-              <select id="default_registration_mode" name="default_registration_mode" className="dash-select" value={form.default_registration_mode} onChange={onChange}>
-                <option value="closed">Liste fermée — importée seulement</option>
-                <option value="hybrid">Liste + lien — l'électeur complète ses informations</option>
-                <option value="open">Inscription libre — validation auto ou manuelle</option>
-              </select>
-              <label className="dash-field" htmlFor="default_registration_fields">Champs d'inscription par défaut (JSON)</label>
-              <textarea id="default_registration_fields" name="default_registration_fields" className="settings-json" rows={7} value={form.default_registration_fields} onChange={onChange} spellCheck={false} />
-              <small className="muted">Format JSON : une liste de champs avec key, label, type, required et login. Le champ « login » sert à la connexion.</small>
-
               <h4 className="settings-group">Scrutin</h4>
               <label className="dash-field" htmlFor="default_scrutin_type">Type de scrutin</label>
               <select id="default_scrutin_type" name="default_scrutin_type" className="dash-select" value={form.default_scrutin_type} onChange={onChange}>
@@ -235,15 +240,10 @@ export default function InstitutionSettings() {
                 </div>
               </div>
               <small className="muted">Les clés générées pour ces postes/bureaux sont affichées une seule fois à la création de l'élection.</small>
-
-              <h4 className="settings-group">Identité de l'institution</h4>
-              <FormField label="Nom de l'institution" name="name" value={form.name} onChange={onChange} required />
-              <FormField label="Adresse e-mail" name="email" value={form.email} onChange={onChange} type="email" />
-              <FormField label="Nouveau mot de passe" name="password" value={form.password} onChange={onChange} type="password" helpText="Laisser vide pour conserver l'ancien mot de passe." />
-              <FormField label="Confirmer le mot de passe" name="password_confirm" value={form.password_confirm} onChange={onChange} type="password" />
             </FormContainer>
           ) : <LoadingBlock message="Chargement…" />}
         </section>
+        </div>
 
         <div className="settings-side">
           <section className="settings-card">
