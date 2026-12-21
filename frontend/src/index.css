@@ -1271,3 +1271,10 @@ button:disabled, .button:disabled {
 .dash-hero-metric { background: #fff; }
 .dash-hero-metric span { color: #64748b; }
 .dash-hero-metric strong { color: #0f172a; }
+
+/* Quatre cartes de statistiques alignées sur une seule ligne */
+.chart-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.chart-card { padding: 12px 14px; }
+.chart-box { height: 150px; }
+@media (max-width: 1100px) { .chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .chart-grid { grid-template-columns: minmax(0, 1fr); } }

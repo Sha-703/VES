@@ -288,12 +288,6 @@ export default function InstitutionDashboard() {
       {error && <Alert type="error">{error}</Alert>}
 
       <section className="dash-section" aria-label="Statistiques">
-        <div className="dash-section__head">
-          <div>
-            <h2 className="dash-section__title">Analyses</h2>
-            <p className="dash-section__subtitle">Participation, répartition et résultats</p>
-          </div>
-        </div>
         <Suspense fallback={<LoadingBlock message="Chargement des graphiques…" />}>
           <DashboardCharts elections={elections} eligibleVoters={voterSummary ? voterSummary.eligible_voters : null} />
         </Suspense>
