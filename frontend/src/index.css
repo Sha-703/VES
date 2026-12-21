@@ -1082,3 +1082,61 @@ button:disabled, .button:disabled {
 @media (max-width: 900px) {
   .dash-tools { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ===== Carte Codes d'accès (version minimaliste) ===== */
+.codes-card {
+  background: #fff;
+  border: 1px solid #e8edf3;
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.045);
+}
+.codes-card__head { display: flex; gap: 12px; align-items: flex-start; }
+.codes-card__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 10px;
+  background: #eff6ff;
+  font-size: 17px;
+}
+.codes-card h3 { margin: 0; font-size: 15px; font-weight: 800; color: #0f172a; }
+.codes-card__sub { margin: 4px 0 0; font-size: 12px; line-height: 1.4; color: #64748b; }
+.codes-card__stat { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 12px; }
+.codes-card__stat strong { font-size: 24px; font-weight: 800; color: #0f172a; }
+.codes-card__stat span { font-size: 12px; color: #64748b; }
+.codes-card__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.codes-card__toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f7;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+}
+.codes-card__switch { position: relative; display: inline-flex; width: 36px; height: 20px; flex: none; }
+.codes-card__switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.codes-card__track { position: absolute; inset: 0; border-radius: 999px; background: #cbd5e1; transition: background 200ms; }
+.codes-card__track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  transition: transform 200ms;
+}
+.codes-card__switch input:checked + .codes-card__track { background: #0069d9; }
+.codes-card__switch input:checked + .codes-card__track::after { transform: translateX(16px); }
+.codes-card__switch input:focus-visible + .codes-card__track { outline: 2px solid #0069d9; outline-offset: 2px; }
+.codes-card__switch input:disabled + .codes-card__track { opacity: 0.5; }
+.codes-card .alert { margin: 10px 0; font-size: 12px; }

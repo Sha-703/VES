@@ -40,28 +40,37 @@ export default function AccessCodesCard() {
   const missing = status.eligible_total - status.with_code;
 
   return (
-    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="codes-title">
-      <h2 id="codes-title" style={{ marginTop: 0 }}>Codes d'accès des électeurs</h2>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Un matricule n'est pas un secret : n'importe quel camarade peut le connaître. Avec un code personnel remis à chaque électeur,
-        seul lui peut voter. Après 5 essais ratés, le compte est bloqué 15 minutes.
-      </p>
+    <section className="codes-card" aria-labelledby="codes-title">
+      <div className="codes-card__head">
+        <span className="codes-card__icon" aria-hidden="true">🔐</span>
+        <div style={{ minWidth: 0 }}>
+          <h3 id="codes-title">Codes d'accès</h3>
+          <p className="codes-card__sub">Matricule public, code personnel · 5 essais = 15 min de blocage.</p>
+        </div>
+      </div>
+
+      <div className="codes-card__stat">
+        <strong>{status.with_code}</strong>
+        <span>/ {status.eligible_total} codes générés</span>
+      </div>
+
       {error && <Alert type="error">{error}</Alert>}
       {message && <Alert type="success">{message}</Alert>}
-      <p><strong>{status.with_code}</strong> électeur(s) sur <strong>{status.eligible_total}</strong> ont un code.</p>
-      <div className="btn-row">
-        <button className="btn-primary" onClick={() => generate(false)} disabled={busy || missing === 0}>
-          {missing === 0 ? 'Tous les codes sont générés' : `Générer ${missing} code(s) manquant(s) (CSV)`}
+
+      <div className="codes-card__actions">
+        <button className="btn-primary btn-small" onClick={() => generate(false)} disabled={busy || missing === 0}>
+          {missing === 0 ? 'Codes complets' : `Générer ${missing} code(s)`}
         </button>
-        <button className="btn-secondary" onClick={() => generate(true)} disabled={busy || status.eligible_total === 0}>Régénérer tous les codes</button>
+        <button className="btn-secondary btn-small" onClick={() => generate(true)} disabled={busy || status.eligible_total === 0}>Régénérer</button>
       </div>
-      <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 16, cursor: 'pointer' }}>
-        <input type="checkbox" checked={status.require_code} onChange={toggle} disabled={busy} style={{ width: 22, height: 22, flex: "none" }} />
-        <span><strong>Exiger le code d'accès</strong> pour se connecter au vote</span>
+
+      <label className="codes-card__toggle">
+        <span className="codes-card__switch" aria-hidden="true">
+          <input type="checkbox" checked={status.require_code} onChange={toggle} disabled={busy} />
+          <span className="codes-card__track" />
+        </span>
+        <span>Exiger le code à la connexion</span>
       </label>
-      {!status.require_code && status.with_code === 0 && (
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Étapes : 1) générer les codes, 2) les distribuer, 3) cocher l'exigence.</p>
-      )}
     </section>
   );
 }
