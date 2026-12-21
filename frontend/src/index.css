@@ -1339,3 +1339,15 @@ button:disabled, .button:disabled {
   .manage-grid { grid-template-columns: minmax(0, 1fr); }
   .manage-grid > * { grid-column: 1 / -1 !important; }
 }
+
+/* Footer fixe en bas de l'écran sur toutes les pages */
+.app-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 900;
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.12);
+}
+.app-main { padding-bottom: 130px; }
+@media (max-width: 600px) { .app-main { padding-bottom: 160px; } }
