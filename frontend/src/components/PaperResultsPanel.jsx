@@ -44,7 +44,7 @@ export default function PaperResultsPanel({ election }) {
   const validated = bureaus.filter((b) => b.status === 'validated').length;
   return (
     <section className="card manage-card" aria-labelledby="paper-title">
-      <h2 id="paper-title" style={{ marginTop: 0 }}>Résultats des bureaux papier{currentRound > 1 ? ` — tour ${viewRound || currentRound}` : ''}</h2>
+      <h2 id="paper-title" className="manage-card-title">Résultats des bureaux papier{currentRound > 1 ? ` — tour ${viewRound || currentRound}` : ''}</h2>
       {currentRound > 1 && (
         <div className="btn-row" style={{ marginBottom: 10 }}>
           {[1, 2].map((n) => <button key={n} className={(viewRound || currentRound) === n ? 'btn-primary btn-small' : 'btn-secondary btn-small'} onClick={() => setViewRound(n === currentRound ? null : n)}>Tour {n}</button>)}

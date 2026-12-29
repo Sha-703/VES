@@ -23,7 +23,7 @@ export default function StationsPanel({ election }) {
 
   return (
     <section className="card manage-card" aria-labelledby="stations-title">
-      <h2 id="stations-title" style={{ marginTop: 0 }}>Postes de vote assistés</h2>
+      <h2 id="stations-title" className="manage-card-title">Postes de vote assistés</h2>
       <p className="muted manage-card-desc">Électeurs sans téléphone : l'agent pointe, l'électeur vote seul sur l'écran.</p>
       {error && <Alert type="error">{error}</Alert>}
       {newKey && (

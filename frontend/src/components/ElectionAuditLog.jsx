@@ -34,7 +34,7 @@ export default function ElectionAuditLog({ electionId }) {
   return (
     <section className="card manage-card" aria-labelledby="audit-title">
       <div className="manage-card-head">
-        <h2 id="audit-title" style={{ margin: 0 }}>Traçabilité et procès-verbal</h2>
+        <h2 id="audit-title" className="manage-card-title">Traçabilité et procès-verbal</h2>
         <div className="btn-row">
           <button className="btn-primary" onClick={pv} disabled={busy}>Procès-verbal (PDF)</button>
           <button className="btn-secondary" onClick={toggle} aria-expanded={open}>{open ? 'Masquer le journal' : 'Voir le journal'}</button>

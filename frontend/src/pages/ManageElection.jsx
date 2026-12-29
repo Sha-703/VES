@@ -431,7 +431,7 @@ export default function ManageElection() {
           <section className="card manage-card">
             <div className="dash-tool-card__head">
               <div>
-                <h3>Importer des électeurs</h3>
+                <h2 className="manage-card-title">Importer des électeurs</h2>
                 <p>CSV / Excel — prévisualisation après sélection.</p>
               </div>
               <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
@@ -471,7 +471,7 @@ export default function ManageElection() {
       {activeTab === 'voters' && (
         <section className="card manage-card manage-voters">
           <div className="toolbar">
-            <h2 style={{ margin: 0 }}>Votants — {voters.length}</h2>
+            <h2 className="manage-card-title">Votants — {voters.length}</h2>
             <div className="toolbar__controls">
                 <input aria-label="Rechercher un votant" placeholder="Rechercher par nom ou identifiant…" value={voterSearch} onChange={(e) => { setVoterSearch(e.target.value); setVoterLimit(25); }} />
                 <button className="btn-secondary" onClick={() => exportVotersCSV()} >Exporter CSV</button>

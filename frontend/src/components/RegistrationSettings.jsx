@@ -108,7 +108,7 @@ export default function RegistrationSettings({ election }) {
   return (
     <>
     <section className="card manage-card" aria-labelledby="reg-title">
-      <h2 id="reg-title" style={{ margin: 0 }}>Inscription des électeurs</h2>
+      <h2 id="reg-title" className="manage-card-title">Inscription des électeurs</h2>
       <p className="manage-card-desc" style={{ color: '#6b7280' }}>Choisissez comment les électeurs entrent dans la liste.</p>
       {error && <Alert type="error">{error}</Alert>}
       {msg && <Alert type="success">{msg}</Alert>}
@@ -242,7 +242,7 @@ export function VoteLinkCard({ election }) {
   return (
     <section className="card manage-card share-card" aria-labelledby="share-title">
       <div className="share-card__head">
-        <h2 id="share-title" style={{ margin: 0 }}>Lien du vote</h2>
+        <h2 id="share-title" className="manage-card-title">Lien du vote</h2>
         <button className="btn-primary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier</button>
       </div>
       <div className="share-card__body">
