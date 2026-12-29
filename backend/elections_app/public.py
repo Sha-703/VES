@@ -1,5 +1,6 @@
 """Pages publiques d'un vote, accessibles par lien : /e/<slug>/ (infos), /register/ (inscription), /login/ (connexion)."""
 import logging
+import secrets
 import threading
 
 from django.db import IntegrityError, transaction
@@ -19,7 +20,7 @@ from elections_app.models import Election, ElectionVoterEligibility, Voter
 from elections_app.registration import (
     find_voter, get_value, login_keys, registration_window_state, same_value, set_value, validate_value,
 )
-from elections_app.utils import election_window_is_open
+from elections_app.utils import election_window_is_open, email_is_configured
 from elections_app.voter.views import _voter_account
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,34 @@ def _send_registration_email(voter_id, election_id, code):
     threading.Thread(target=send, daemon=True).start()
 
 
+def _send_verification_email(voter_id, election_id, token):
+    """Lien de confirmation d'inscription envoyé après une inscription par lien."""
+    def send():
+        try:
+            from django.conf import settings
+            from django.core.mail import send_mail
+            from elections_app.utils import frontend_base_url
+            voter = Voter.objects.get(id=voter_id)
+            election = Election.objects.get(id=election_id)
+            if not voter.email:
+                return
+            link = f"{frontend_base_url()}/#/e/{election.slug}/verify-email?token={token}"
+            body = (
+                f"Bonjour {voter.name or ''},\n\n"
+                f"Vous avez demandé votre inscription au vote « {election.title} » ({election.institution.name}).\n"
+                "Confirmez votre adresse email en ouvrant ce lien :\n"
+                f"{link}\n\n"
+                "Votre code d'accès personnel vous sera envoyé après cette confirmation.\n"
+                "Si vous n'êtes pas à l'origine de cette inscription, ignorez ce message.\n"
+            )
+            send_mail(f"Confirmez votre inscription — {election.title}", body,
+                      getattr(settings, 'DEFAULT_FROM_EMAIL', 'no-reply@ves'), [voter.email], fail_silently=True)
+        except Exception:
+            logger.warning('verification email failed', exc_info=True)
+
+    threading.Thread(target=send, daemon=True).start()
+
+
 NOT_ON_LIST = {'detail': "Vos informations ne correspondent pas à la liste électorale de ce vote. Vérifiez-les ou contactez l'organisateur."}
 
 
@@ -144,12 +173,26 @@ def public_register(request, slug):
             if ElectionVoterEligibility.objects.filter(election=election, voter=voter).exists():
                 return Response({'detail': 'Vous êtes déjà inscrit(e) à ce vote. Utilisez votre code d’accès pour voter.'}, status=status.HTTP_409_CONFLICT)
             approved = election.registration_auto_approve
-            ElectionVoterEligibility.objects.create(
+            # Si un SMTP est configuré et que l'électeur a fourni une adresse email,
+            # l'inscription est d'abord confirmée par un lien envoyé à cette adresse.
+            verify_by_email = email_is_configured() and bool(voter.email)
+            token = secrets.token_urlsafe(32) if verify_by_email else ''
+            eligibility = ElectionVoterEligibility.objects.create(
                 election=election, voter=voter, source='link', registered_at=timezone.now(),
-                status='approved' if approved else 'pending', access_code_hash=hash_code(voter.id, code),
+                status='pending' if verify_by_email else ('approved' if approved else 'pending'),
+                access_code_hash=hash_code(voter.id, code),
+                email_verified=not verify_by_email,
+                email_verification_token=token,
             )
     except IntegrityError:
         return Response({'detail': 'Vous êtes déjà inscrit(e) à ce vote.'}, status=status.HTTP_409_CONFLICT)
+
+    if verify_by_email:
+        _send_verification_email(voter.id, election.id, token)
+        return Response({
+            'status': 'email_verification_required',
+            'message': 'Un email de confirmation a été envoyé à votre adresse. Votre code d’accès vous sera envoyé après validation.',
+        }, status=status.HTTP_201_CREATED)
 
     if voter.email:
         _send_registration_email(voter.id, election.id, code)
@@ -162,6 +205,39 @@ def public_register(request, slug):
 
 
 GENERIC_LOGIN_ERROR = {'detail': "Informations ou code d'accès incorrects."}
+
+
+@api_view(['GET', 'POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([RegisterRateThrottle])
+def public_verify_registration(request, slug):
+    """Confirme l'adresse email d'une inscription par lien et envoie le code d'accès."""
+    election = get_object_or_404(Election, slug=slug)
+    token = str((request.query_params.get('token') or request.data.get('token') or '')).strip()
+    if not token:
+        return Response({'detail': 'Lien de confirmation invalide.'}, status=status.HTTP_400_BAD_REQUEST)
+    eligibility = (ElectionVoterEligibility.objects.select_related('voter')
+                   .filter(election=election, email_verification_token=token).first())
+    if eligibility is None or not secrets.compare_digest(eligibility.email_verification_token, token):
+        return Response({'detail': 'Lien de confirmation invalide ou déjà utilisé.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    with transaction.atomic():
+        eligibility.email_verification_token = ''
+        eligibility.email_verified = True
+        code = generate_code()
+        eligibility.access_code_hash = hash_code(eligibility.voter_id, code)
+        if election.registration_auto_approve and eligibility.status == 'pending':
+            eligibility.status = 'approved'
+        eligibility.save(update_fields=['email_verification_token', 'email_verified', 'access_code_hash', 'status'])
+
+    _send_registration_email(eligibility.voter_id, election.id, code)
+    return Response({
+        'status': eligibility.status,
+        'message': ("Adresse email confirmée. Votre code d'accès vient de vous être envoyé par email."
+                    if eligibility.status == 'approved' else
+                    "Adresse email confirmée. Votre inscription attend maintenant la validation de l'organisateur."),
+    }, status=status.HTTP_200_OK)
 
 
 @api_view(['POST'])
@@ -179,6 +255,8 @@ def public_login(request, slug):
     if election.registration_mode == 'open':
         eligibility = (ElectionVoterEligibility.objects.select_related('voter')
                        .filter(election=election, voter__institution=election.institution, voter__identifier__iexact=key_value).first())
+        if eligibility is not None and eligibility.email_verification_token:
+            return Response({'detail': "Confirmez votre adresse email via le lien reçu par email avant de voter."}, status=status.HTTP_403_FORBIDDEN)
         if eligibility is not None and eligibility.status == 'pending':
             return Response({'detail': "Votre inscription est en attente de validation par l'organisateur."}, status=status.HTTP_403_FORBIDDEN)
         if eligibility is not None and eligibility.status == 'rejected':

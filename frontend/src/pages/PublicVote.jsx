@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert } from '../components/FormComponents';
-import { errorDetail, getPublicElection, publicLogin, publicRegister } from '../services/api';
+import { errorDetail, getPublicElection, publicLogin, publicRegister, publicVerifyRegistration } from '../services/api';
 import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 /** Charge les informations publiques d'un vote à partir du lien /e/<slug>. */
@@ -177,6 +177,41 @@ export function PublicLoginPage() {
         <LoadingButton type="submit" className="btn-primary btn-block" loading={loading} loadingText="Connexion…">Continuer</LoadingButton>
         {info.registration_state === 'open' && <p style={{ marginBottom: 0, marginTop: 14 }}>Pas encore inscrit ? <Link to={`/e/${slug}/register`}>S'inscrire</Link></p>}
       </form>
+    </div>
+  );
+}
+
+/** Page de confirmation d'inscription par lien, ouverte depuis l'email de validation. */
+export function PublicVerifyEmailPage() {
+  const { slug } = useParams();
+  const [search] = useSearchParams();
+  const [state, setState] = useState('loading');
+  const [message, setMessage] = useState('');
+  const token = search.get('token') || '';
+
+  useEffect(() => {
+    if (!token) { setState('error'); setMessage('Lien de confirmation incomplet.'); return; }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await publicVerifyRegistration(slug, token);
+        if (!cancelled) { setState('ok'); setMessage(res.data?.message || 'Adresse email confirmée.'); }
+      } catch (err) {
+        if (!cancelled) { setState('error'); setMessage(await errorDetail(err, 'Lien invalide ou déjà utilisé.')); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [slug, token]);
+
+  return (
+    <div className="container" style={{ maxWidth: 560, margin: '40px auto' }}>
+      <section className="card" style={{ textAlign: 'center' }}>
+        <h2 style={{ marginTop: 0 }}>Confirmation de l'inscription</h2>
+        {state === 'loading' && <LoadingBlock message="Vérification du lien…" />}
+        {state === 'ok' && <Alert type="success">{message}</Alert>}
+        {state === 'error' && <Alert type="error">{message}</Alert>}
+        <Link className="button btn-primary" to={`/e/${slug}/login`}>Aller à la connexion</Link>
+      </section>
     </div>
   );
 }

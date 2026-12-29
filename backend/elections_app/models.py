@@ -359,6 +359,9 @@ class ElectionVoterEligibility(models.Model):
     registered_at = models.DateTimeField(null=True, blank=True)
     # Code d'accès propre à cette élection (inscription libre) : empreinte seulement
     access_code_hash = models.CharField(max_length=64, blank=True, default='')
+    # Vérification de l'adresse email lors d'une inscription par lien (si SMTP configuré)
+    email_verified = models.BooleanField(default=False)
+    email_verification_token = models.CharField(max_length=64, blank=True, default='')
 
     class Meta:
         unique_together = ('election', 'voter')  # Une entrée par (élection, votant)

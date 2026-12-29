@@ -116,3 +116,15 @@ Notes :
 - Les clés Cloudinary restent **côté serveur** : le navigateur n'en reçoit jamais.
 - Si une variable manque, VES retombe automatiquement sur le stockage local, sans erreur.
 - Les photos des procès-verbaux papier restent, elles, dans `PRIVATE_MEDIA_ROOT` (non publiques) : prévoir un stockage persistant séparé avant un scrutin réel.
+
+## Validation de l'inscription par email (mode inscription libre)
+
+Quand un serveur **SMTP est configuré** (`EMAIL_HOST` + `EMAIL_HOST_USER`, voir `.env.example`), une personne qui s'inscrit via le lien public avec une adresse email reçoit d'abord un **email de confirmation** contenant un lien personnel (`/#/e/<slug>/verify-email?token=…`) :
+
+1. L'inscription est créée en attente (`email_verification_required`) ; **aucun code d'accès n'est envoyé ni affiché** à ce stade, et la connexion est refusée.
+2. En cliquant sur le lien, l'adresse est vérifiée :
+   - si la validation automatique est activée, l'inscription passe « Accepté » et le **code d'accès personnel** est envoyé par email ;
+   - si la validation manuelle est choisie, l'inscription reste « En attente » jusqu'à l'accord de l'organisateur, puis le code est envoyé.
+3. Sans SMTP configuré (développement local en backend console), l'ancien comportement s'applique : code affiché une seule fois à l'inscription.
+
+Cela confirme que l'adresse email appartient bien à la personne qui s'inscrit, mais **ne prouve pas son identité réelle** (voir la section sur les limites de l'inscription libre).

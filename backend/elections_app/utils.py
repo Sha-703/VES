@@ -113,6 +113,15 @@ def frontend_base_url():
     return getattr(settings, 'FRONTEND_URL', 'https://vote-electronique-sur.onrender.com').rstrip('/')
 
 
+def email_is_configured():
+    """Vrai quand un serveur SMTP réel est configuré (faux en dev console / absence de SMTP)."""
+    from django.conf import settings
+    backend = getattr(settings, 'EMAIL_BACKEND', '') or ''
+    if any(x in backend for x in ('console', 'locmem', 'dummy')):
+        return False
+    return bool(getattr(settings, 'EMAIL_HOST', '') and getattr(settings, 'EMAIL_HOST_USER', ''))
+
+
 def send_vote_confirmation_async(voter_id, election_id, voted_at):
     """Email « vous avez voté » : indique la participation et une référence, JAMAIS le choix.
 

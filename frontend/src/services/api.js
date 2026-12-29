@@ -423,6 +423,7 @@ export const downloadEmargement = (id, params) => api.get(`/elections/${id}/emar
 // ---------------------------------------------------------------------------
 export const getPublicElection = (slug) => api.get(`/e/${slug}/`);
 export const publicRegister = (slug, fields) => api.post(`/e/${slug}/register/`, { fields });
+export const publicVerifyRegistration = (slug, token) => api.get(`/e/${slug}/verify-email/`, { params: { token } });
 export const publicLogin = (slug, fields, access_code = null) => api.post(`/e/${slug}/login/`, { fields, access_code });
 
 // Réglages d'inscription et validation des inscrits (organisateur)

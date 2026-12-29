@@ -31,6 +31,7 @@ const BureauPage = lazy(() => import('./pages/BureauPage'))
 const PublicElectionPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicElectionPage })))
 const PublicRegisterPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicRegisterPage })))
 const PublicLoginPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicLoginPage })))
+const PublicVerifyEmailPage = lazy(() => import('./pages/PublicVote').then((m) => ({ default: m.PublicVerifyEmailPage })))
 const VoterEmailVerify = lazy(() => import('./pages/VoterEmailVerify'))
 const VoterGoogleVerify = lazy(() => import('./pages/VoterGoogleVerify'))
 
@@ -79,6 +80,7 @@ function AppRoutes() {
       <Route path="/e/:slug" element={<PublicElectionPage />} />
       <Route path="/e/:slug/register" element={<PublicRegisterPage />} />
       <Route path="/e/:slug/login" element={<PublicLoginPage />} />
+      <Route path="/e/:slug/verify-email" element={<PublicVerifyEmailPage />} />
     </Routes>
   )
 }
