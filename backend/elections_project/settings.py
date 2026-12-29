@@ -86,6 +86,7 @@ TWILIO_FROM_NUMBER = os.environ.get('TWILIO_FROM_NUMBER', '')
 TWILIO_VERIFY_SERVICE_SID = os.environ.get('TWILIO_VERIFY_SERVICE_SID', '')
 
 INSTALLED_APPS = [
+    'kora',  # avant django.contrib.admin : thème et dashboard modernes de l'admin
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
@@ -166,6 +167,14 @@ LANGUAGE_CODE = 'fr'
 TIME_ZONE = 'Africa/Kinshasa'
 USE_I18N = True
 USE_TZ = True
+# Personnalisation de l'administration Django via Kora (thème moderne, dashboard, Ctrl+K, exports)
+KORA = {
+    'brand': 'VES — Vote Électronique Sûr',
+    'accent': '#0069d9',
+    'dashboard': True,
+    'command_palette': True,
+}
+
 STATIC_URL = '/static/'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'

@@ -1,6 +1,7 @@
 # Dépendances directes de l'application (les dépendances transitives sont installées automatiquement)
 # Versions stables compatibles Python 3.12 → 3.14 (Django 6 corrige le bug template/context sur 3.14).
 django==6.0.11
+django-kora==0.3.0
 djangorestframework==3.18.3
 django-cors-headers==4.3.1
 django-import-export==4.4.8
