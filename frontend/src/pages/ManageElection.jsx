@@ -67,6 +67,12 @@ export default function ManageElection() {
   
 
   useEffect(() => {
+    if (!successMessage && !error) return undefined;
+    const t = setTimeout(() => { setSuccessMessage(''); setError(''); }, 4500);
+    return () => clearTimeout(t);
+  }, [successMessage, error]);
+
+  useEffect(() => {
     const token = localStorage.getItem('token');
     if (!token) {
       navigate('/');
@@ -378,8 +384,6 @@ export default function ManageElection() {
             )}
 
             {/* show operation feedback */}
-            {successMessage && <div className="manage-feedback"><Alert type="success">{successMessage}</Alert></div>}
-            {error && <div className="manage-feedback"><Alert type="error">{error}</Alert></div>}
             <button className="hero-action btn-primary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
             <button className="hero-action btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
             <button className="hero-action btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
@@ -425,6 +429,13 @@ export default function ManageElection() {
             </Modal>
         </div>
       </div>
+
+      {(successMessage || error) && (
+        <div className={`ves-toast ${error ? 'ves-toast--error' : 'ves-toast--success'}`} role="status" aria-live="polite">
+          <span>{error || successMessage}</span>
+          <button type="button" aria-label="Fermer" onClick={() => { setSuccessMessage(''); setError(''); }}>✕</button>
+        </div>
+      )}
 
       {election.locked && (
         <Alert type="info">
