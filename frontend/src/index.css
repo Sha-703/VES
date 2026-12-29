@@ -1345,3 +1345,23 @@ button:disabled, .button:disabled {
 .manage-card > h2, .manage-card__head h2 { font-size: 15px; font-weight: 800; margin: 0; color: #0f172a; }
 .manage-card-desc { margin: 0; font-size: 12px; line-height: 1.4; }
 .manage-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+
+/* Sélecteur de mode d'inscription en ligne */
+.reg-mode-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.reg-mode-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.reg-mode-chip input { width: 14px; height: 14px; flex: none; margin: 0; accent-color: #0069d9; }
+.reg-mode-chip.is-selected { border-color: #0069d9; background: #eff6ff; color: #1d4ed8; }
+.reg-mode-chip:focus-within { outline: 2px solid #0069d9; outline-offset: 2px; }

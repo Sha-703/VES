@@ -115,11 +115,11 @@ export default function RegistrationSettings({ election }) {
 
       <fieldset className="vote-fieldset" disabled={frozen} style={{ marginBottom: 12 }}>
         <legend style={{ fontSize: '0.95rem', fontWeight: 700, marginBottom: 8 }}>Mode d'inscription</legend>
-        <div className="vote-options">
+        <div className="reg-mode-row">
           {MODES.map((m) => (
-            <label key={m.value} className={`vote-option${form.registration_mode === m.value ? ' is-selected' : ''}`}>
-              <span className="vote-option__body"><span className="vote-option__name">{m.title}</span><span className="vote-option__meta">{m.text}</span></span>
+            <label key={m.value} className={`reg-mode-chip${form.registration_mode === m.value ? ' is-selected' : ''}`} title={m.text}>
               <input type="radio" name="reg-mode" value={m.value} checked={form.registration_mode === m.value} onChange={() => set({ registration_mode: m.value })} />
+              <span>{m.title}</span>
             </label>
           ))}
         </div>
