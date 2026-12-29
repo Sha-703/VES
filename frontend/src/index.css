@@ -1454,3 +1454,24 @@ button:disabled, .button:disabled {
 .settings-card .form-group { margin-bottom: 8px; }
 .settings-card .form-group label { font-size: 12px; margin-bottom: 4px; }
 .settings-card button[type="submit"] { margin-top: 8px; }
+
+/* ===== En-tête et pied de page fixes ===== */
+.app-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 800;
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.12);
+}
+.server-banner { top: 64px; }
+.app-footer {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 900;
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.12);
+}
+.app-main { padding: 80px clamp(12px, 2vw, 28px) 150px; }
+@media (max-width: 600px) { .app-main { padding-bottom: 170px; } }
