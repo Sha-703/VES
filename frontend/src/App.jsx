@@ -104,8 +104,8 @@ function AppContent() {
         Aller au contenu
       </a>
       <ServerStatusBanner />
-      <header className="app-header" style={{ padding: '12px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
-        <img src={logo} alt="VES logo" style={{ height: 40 }} />
+      <header className="app-header" style={{ padding: '8px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
+        <img src={logo} alt="VES logo" style={{ height: 28 }} />
       </header>
       <main id="contenu-principal" tabIndex={-1} className="app-main">
         <Suspense fallback={<PageLoader />}>

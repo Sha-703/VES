@@ -1475,3 +1475,9 @@ button:disabled, .button:disabled {
 }
 .app-main { padding: 80px clamp(12px, 2vw, 28px) 150px; }
 @media (max-width: 600px) { .app-main { padding-bottom: 170px; } }
+
+/* Hauteurs réduites du header et du footer */
+.app-header { height: 44px; }
+.server-banner { top: 44px; }
+.app-main { padding-top: 56px; padding-bottom: 96px; }
+@media (max-width: 600px) { .app-main { padding-bottom: 110px; } }
