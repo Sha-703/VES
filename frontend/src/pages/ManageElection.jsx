@@ -428,7 +428,7 @@ export default function ManageElection() {
         <div className="manage-row manage-row--3">
           <StationsPanel election={election} />
           <ElectionAuditLog electionId={electionId} />
-          <section className="dash-tool-card">
+          <section className="card manage-card">
             <div className="dash-tool-card__head">
               <div>
                 <h3>Importer des électeurs</h3>
@@ -469,7 +469,7 @@ export default function ManageElection() {
       </div>
 
       {activeTab === 'voters' && (
-        <section className="card manage-voters">
+        <section className="card manage-card manage-voters">
           <div className="toolbar">
             <h2 style={{ margin: 0 }}>Votants — {voters.length}</h2>
             <div className="toolbar__controls">

@@ -32,8 +32,8 @@ export default function ElectionAuditLog({ electionId }) {
   const integrity = () => run(async () => setDigest((await getElectionIntegrity(electionId)).data.digest));
 
   return (
-    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="audit-title">
-      <div className="toolbar" style={{ marginBottom: open ? 12 : 0 }}>
+    <section className="card manage-card" aria-labelledby="audit-title">
+      <div className="manage-card-head">
         <h2 id="audit-title" style={{ margin: 0 }}>Traçabilité et procès-verbal</h2>
         <div className="btn-row">
           <button className="btn-primary" onClick={pv} disabled={busy}>Procès-verbal (PDF)</button>

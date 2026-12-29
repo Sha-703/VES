@@ -22,12 +22,9 @@ export default function StationsPanel({ election }) {
   const totalVotes = stations.reduce((n, s) => n + s.votes, 0);
 
   return (
-    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="stations-title">
+    <section className="card manage-card" aria-labelledby="stations-title">
       <h2 id="stations-title" style={{ marginTop: 0 }}>Postes de vote assistés</h2>
-      <p className="muted" style={{ marginTop: 0 }}>
-        Pour les électeurs sans téléphone : une tablette ou un téléphone posé au bureau de vote. L'agent pointe l'électeur (remplace la signature papier),
-        puis l'électeur vote seul sur l'écran. Les candidats portent le même numéro que sur le bulletin papier.
-      </p>
+      <p className="muted manage-card-desc">Électeurs sans téléphone : l'agent pointe, l'électeur vote seul sur l'écran.</p>
       {error && <Alert type="error">{error}</Alert>}
       {newKey && (
         <div className="card receipt" style={{ marginBottom: 12 }}>

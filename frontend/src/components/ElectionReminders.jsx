@@ -36,8 +36,9 @@ export default function ElectionReminders({ election }) {
   if (!status || !status.is_open) return null;
 
   return (
-    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="remind-title">
-      <h2 id="remind-title" style={{ marginTop: 0 }}>Relancer les non-votants</h2>
+    <section className="card manage-card" aria-labelledby="remind-title">
+      <h2 id="remind-title" style={{ margin: 0 }}>Relancer les non-votants</h2>
+      <p className="manage-card-desc" style={{ color: '#6b7280' }}>Rappel par email aux électeurs qui n'ont pas voté.</p>
       <p style={{ marginTop: 0 }}>
         <strong>{status.pending}</strong> électeur(s) n'ont pas encore voté, dont <strong>{status.with_email}</strong> avec un email enregistré
         (renseigné lors de leur connexion).

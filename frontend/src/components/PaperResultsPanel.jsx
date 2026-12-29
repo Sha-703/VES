@@ -43,17 +43,14 @@ export default function PaperResultsPanel({ election }) {
 
   const validated = bureaus.filter((b) => b.status === 'validated').length;
   return (
-    <section className="card" style={{ marginBottom: 18 }} aria-labelledby="paper-title">
+    <section className="card manage-card" aria-labelledby="paper-title">
       <h2 id="paper-title" style={{ marginTop: 0 }}>Résultats des bureaux papier{currentRound > 1 ? ` — tour ${viewRound || currentRound}` : ''}</h2>
       {currentRound > 1 && (
         <div className="btn-row" style={{ marginBottom: 10 }}>
           {[1, 2].map((n) => <button key={n} className={(viewRound || currentRound) === n ? 'btn-primary btn-small' : 'btn-secondary btn-small'} onClick={() => setViewRound(n === currentRound ? null : n)}>Tour {n}</button>)}
         </div>
       )}
-      <p className="muted" style={{ marginTop: 0 }}>
-        Pour les votes sur papier : chaque bureau a deux opérateurs qui saisissent <strong>indépendamment</strong> les chiffres du procès-verbal. Le bureau n'est validé que si les deux saisies concordent ;
-        les résultats sont marqués « provisoires » tant que tous les bureaux ne sont pas validés.
-      </p>
+      <p className="muted manage-card-desc">Deux opérateurs saisissent le PV ; validation si les chiffres concordent.</p>
       {error && <Alert type="error">{error}</Alert>}
       {keys && (
         <div className="card receipt" style={{ marginBottom: 12 }}>
