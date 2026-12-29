@@ -28,6 +28,8 @@ export default function RegistrationSettings({ election }) {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+  const [showInscrits, setShowInscrits] = useState(false);
   const [qr, setQr] = useState('');
   const [rows, setRows] = useState([]);
   const [filter, setFilter] = useState('pending');
@@ -127,6 +129,11 @@ export default function RegistrationSettings({ election }) {
       {frozen && <p className="muted" style={{ fontSize: 13 }}>🔒 Le mode et le formulaire ne changent plus (vote ouvert ou inscriptions déjà reçues). Dates, maximum et texte restent modifiables.</p>}
 
       {form.registration_mode !== 'closed' && (
+        <button type="button" className="btn-secondary btn-small manage-toggle" onClick={() => setShowForm((v) => !v)} aria-expanded={showForm}>
+          {showForm ? 'Masquer le formulaire' : 'Configurer le formulaire'}
+        </button>
+      )}
+      {form.registration_mode !== 'closed' && showForm && (
         <>
           <h3 style={{ marginBottom: 6 }}>Formulaire d'inscription</h3>
           <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Cochez « Connexion » pour les informations que l'électeur devra saisir pour voter. L'identifiant est toujours demandé.</p>
@@ -176,6 +183,11 @@ export default function RegistrationSettings({ election }) {
       <button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer les réglages'}</button>
 
       {cfg.registration_mode === 'open' && (
+        <button type="button" className="btn-secondary btn-small manage-toggle" onClick={() => setShowInscrits((v) => !v)} aria-expanded={showInscrits}>
+          {showInscrits ? 'Masquer les inscrits' : 'Voir les inscrits'}
+        </button>
+      )}
+      {cfg.registration_mode === 'open' && showInscrits && (
         <>
           <h3 style={{ marginBottom: 6 }}>Inscrits</h3>
           <p className="muted" style={{ marginTop: 0 }}>

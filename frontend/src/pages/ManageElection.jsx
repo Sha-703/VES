@@ -288,7 +288,7 @@ export default function ManageElection() {
         <div className="election-hero__actions">
             { /* Open/Close election button */ }
             {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? (
-              <LoadingButton className="btn-danger" loading={openLoading} onClick={async () => {
+              <LoadingButton className="hero-action btn-danger" loading={openLoading} onClick={async () => {
                 setOpenLoading(true);
                 try {
                   const resp = await closeElection(electionId);
@@ -327,7 +327,7 @@ export default function ManageElection() {
                 }
               }}>Fermer</LoadingButton>
             ) : (
-              <LoadingButton className="btn-success" loading={openLoading} onClick={async () => {
+              <LoadingButton className="hero-action btn-success" loading={openLoading} onClick={async () => {
                 setOpenLoading(true);
                 try {
                   // ouvrir immédiatement pour rendre les scrutins disponibles maintenant
@@ -373,12 +373,12 @@ export default function ManageElection() {
             {/* show operation feedback */}
             {successMessage && <div style={{ marginTop: 8 }}><Alert type="success">{successMessage}</Alert></div>}
             {error && <div style={{ marginTop: 8 }}><Alert type="error">{error}</Alert></div>}
-            <button className="btn-primary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
-            <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
-            <button className="btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
-            {election.end && <button className="btn-secondary" onClick={openExtend}>Prolonger la clôture</button>}
+            <button className="hero-action btn-primary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
+            <button className="hero-action btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
+            <button className="hero-action btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
+            {election.end && <button className="hero-action btn-secondary" onClick={openExtend}>Prolonger la clôture</button>}
             {/* action destructrice : en dernier et à l'écart pour éviter un appui par erreur */}
-            <button className="btn-danger" style={{ marginTop: 14 }} onClick={handleDeleteElection}>Supprimer l'élection</button>
+            <button className="hero-action btn-danger" onClick={handleDeleteElection}>Supprimer l'élection</button>
 
 
             <Modal title="Modifier l'élection" open={editModalOpen} onClose={() => setEditModalOpen(false)}>
@@ -410,8 +410,8 @@ export default function ManageElection() {
             <Modal title="Confirmer la suppression" open={deleteModalOpen} onClose={() => setDeleteModalOpen(false)}>
               <p>Voulez-vous supprimer cette élection ? Cette action supprimera les scrutins et candidats associés.</p>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
-                <button className="btn-secondary" onClick={() => setDeleteModalOpen(false)}>Annuler</button>
-                <LoadingButton className="btn-danger" onClick={confirmDeleteElection} loading={deleteLoading} loadingText="Suppression…">Supprimer</LoadingButton>
+                <button className="hero-action btn-secondary" onClick={() => setDeleteModalOpen(false)}>Annuler</button>
+                <LoadingButton className="hero-action btn-danger" onClick={confirmDeleteElection} loading={deleteLoading} loadingText="Suppression…">Supprimer</LoadingButton>
               </div>
             </Modal>
         </div>
