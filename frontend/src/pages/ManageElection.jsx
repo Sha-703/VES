@@ -1,12 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail, importVoters, importVotersPreview } from '../services/api';
+import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail, importVoters, importVotersPreview, downloadProcesVerbal, saveBlob } from '../services/api';
 import { Card, Alert, Modal } from '../components/FormComponents';
 import ElectionReminders from '../components/ElectionReminders';
 import RegistrationSettings, { VoteLinkCard } from '../components/RegistrationSettings';
 import StationsPanel from '../components/StationsPanel';
 import PaperResultsPanel from '../components/PaperResultsPanel';
-import ElectionAuditLog from '../components/ElectionAuditLog';
 import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 const styles = {
@@ -149,6 +148,14 @@ export default function ManageElection() {
       setError(await errorDetail(err, 'Impossible de mettre à jour l\'élection.'));
     } finally {
       setUpdateLoading(false);
+    }
+  };
+
+  const downloadPV = async () => {
+    try {
+      saveBlob((await downloadProcesVerbal(electionId)).data, `proces-verbal-election-${electionId}.pdf`);
+    } catch (err) {
+      setError(await errorDetail(err, 'Impossible de télécharger le procès-verbal.'));
     }
   };
 
@@ -378,6 +385,8 @@ export default function ManageElection() {
             <button className="hero-action btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
             {election.end && <button className="hero-action btn-secondary" onClick={openExtend}>Prolonger la clôture</button>}
             {/* action destructrice : en dernier et à l'écart pour éviter un appui par erreur */}
+            <button className="hero-action btn-secondary" onClick={downloadPV}>Procès-verbal (PDF)</button>
+            <button className="hero-action btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/journal`)}>Voir le journal</button>
             <button className="hero-action btn-danger" onClick={handleDeleteElection}>Supprimer l'élection</button>
 
 
@@ -427,7 +436,6 @@ export default function ManageElection() {
       <div className="manage-rows">
         <div className="manage-row manage-row--3">
           <StationsPanel election={election} />
-          <ElectionAuditLog electionId={electionId} />
           <section className="card manage-card">
             <div className="dash-tool-card__head">
               <div>

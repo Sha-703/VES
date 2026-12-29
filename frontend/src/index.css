@@ -1485,3 +1485,11 @@ button:disabled, .button:disabled {
 /* Candidats : formulaire et liste côte à côte */
 .candidate-list { display: flex; flex-direction: column; gap: 8px; }
 .manage-card .candidate-card { margin: 0; padding: 10px; }
+
+/* Texte noir sur pastilles blanches dans l'en-tête bleu */
+.election-hero__stat, .election-hero__meta .status-chip, .election-hero__updated {
+  background: #fff !important;
+  color: #0f172a !important;
+}
+.election-hero__stat span, .election-hero__stat strong, .election-hero__updated { color: #0f172a !important; }
+.election-hero__meta .status-chip__dot { background: #10b981; }

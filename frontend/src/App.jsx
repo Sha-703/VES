@@ -18,6 +18,7 @@ const Contact = lazy(() => import('./pages/Contact'))
 const ManageElection = lazy(() => import('./pages/ManageElection'))
 const ManageCandidates = lazy(() => import('./pages/ManageCandidates'))
 const ElectionResults = lazy(() => import('./pages/ElectionResults'))
+const ElectionAuditPage = lazy(() => import('./pages/ElectionAuditPage'))
 const ImportHistory = lazy(() => import('./pages/ImportHistory'))
 const CreateElection = lazy(() => import('./pages/CreateElection'))
 const InstitutionSettings = lazy(() => import('./pages/InstitutionSettings'))
@@ -62,6 +63,7 @@ function AppRoutes() {
       <Route path="/institution/election/:electionId" element={<ManageElection />} />
       <Route path="/institution/election/:electionId/candidates" element={<ManageCandidates />} />
       <Route path="/institution/election/:electionId/results" element={<ElectionResults />} />
+      <Route path="/institution/election/:electionId/journal" element={<ElectionAuditPage />} />
 
       {/* Voter Routes */}
       <Route path="/voter/login" element={<VoterLogin />} />
