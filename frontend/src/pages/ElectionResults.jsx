@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getElectionResults, getElectionTimeline, advanceToRound2, downloadProcesVerbal, saveBlob, errorDetail } from '../services/api';
 import { Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
-import { Card, Modal, Alert } from '../components/FormComponents';
+import { Modal, Alert } from '../components/FormComponents';
 import { LoadingButton } from '../components/Loading';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
@@ -51,6 +51,12 @@ export default function ElectionResults() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [electionId]);
+
+  useEffect(() => {
+    if (!successMessage && !error) return undefined;
+    const t = setTimeout(() => { setSuccessMessage(''); setError(''); }, 4500);
+    return () => clearTimeout(t);
+  }, [successMessage, error]);
 
   const loadingRef = React.useRef(false);
 
@@ -209,18 +215,6 @@ export default function ElectionResults() {
     }
   })() : 'Prédiction';
 
-  const predictionTitleColor = predictedWinner ? (() => {
-    switch (predictedWinner.type) {
-      case 'absolute_majority': return '#065f46'; // vert
-      case 'second_round': return '#92400e'; // orange
-      case 'second_round_leader': return '#0f5132';
-      case 'round2_winner': return '#065f46';
-      case 'tie': return '#92400e';
-      case 'elected': return '#065f46';
-      default: return '#6b7280';
-    }
-  })() : '#6b7280';
-
   const options = {
     indexAxis: 'y',
     responsive: true,
@@ -247,19 +241,59 @@ export default function ElectionResults() {
     URL.revokeObjectURL(url);
   };
 
+  const isNullRow = (r) => r.candidate_id === null || (r.candidate_name && r.candidate_name.toLowerCase().includes('vote nul'));
+  const filteredResults = showNullVotes ? results : results.filter((r) => !isNullRow(r));
+  const total = meta.total_votes || results.reduce((s, r) => s + (r.votes || 0), 0);
+  const totalFiltered = filteredResults.reduce((s, r) => s + (r.votes || 0), 0);
+  const leaderVotes = filteredResults.reduce((m, r) => Math.max(m, r.votes || 0), 0);
+  const leaderPercent = totalFiltered ? (leaderVotes / totalFiltered) * 100 : 0;
+  const nullCount = results.filter(isNullRow).reduce((s, r) => s + (r.votes || 0), 0);
+  const nullPct = total ? ((nullCount / total) * 100).toFixed(1) : '0.0';
+  const abstention = eligibleCount !== null && votedCount !== null
+    ? Math.max(0, eligibleCount - votedCount)
+    : (eligibleCount !== null ? Math.max(0, eligibleCount - (meta.total_votes || 0)) : '—');
+
+  const predictionText = predictedWinner ? (() => {
+    switch (predictedWinner.type) {
+      case 'absolute_majority': return `${predictedWinner.candidate} — ${predictedWinner.percent}% (majorité absolue)`;
+      case 'top': return `${predictedWinner.candidate} — ${predictedWinner.percent}% (en tête)`;
+      case 'second_round': return `Qualifiés : ${predictedWinner.qualified.join(', ')}`;
+      case 'second_round_leader': return `${predictedWinner.candidate} — ${predictedWinner.percent}% (en tête au 2e tour)`;
+      case 'round2_winner': return `${predictedWinner.candidate} — ${predictedWinner.percent}% des bulletins`;
+      case 'tie': return `Égalité : ${predictedWinner.candidates.join(', ')}`;
+      case 'elected': return `${predictedWinner.candidate} — ${predictedWinner.percent}%`;
+      case 'no_majority': return `${predictedWinner.candidate} — ${predictedWinner.percent}%`;
+      default: return '—';
+    }
+  })() : null;
+
+  const decision = finalWinner || predictionText;
+
   return (
-    <div style={{ padding: 'clamp(8px, 3vw, 24px)', maxWidth: 1100, margin: '0 auto 60px' }}>
-      <div className="page-head" style={{ alignItems: 'center', marginBottom: 12 }}>
-        <div className="page-head__main">
-          <button className="btn-secondary" onClick={() => navigate(-1)}>← Retour</button>
-          <h1 className="page-title">{meta.election_title || 'Résultats de l\'élection'}</h1>
-          <div style={{ color: '#666', fontSize: 13 }}>Résultats consolidés de l'élection</div>
+    <div className="container results-page">
+      <header className="election-hero">
+        <div className="election-hero__row">
+          <button onClick={() => navigate(-1)} className="election-hero__back">← Retour</button>
+          <div className="election-hero__group">
+            <h1 className="election-hero__title">{meta.election_title || 'Résultats de l\'élection'}</h1>
+            <div className="election-hero__meta">
+              <span className="election-hero__stat"><span>Tour</span><strong>{meta.round || 1}</strong></span>
+              <span className="election-hero__stat"><span>Participation</span><strong>{meta.participation_rate}%</strong></span>
+            </div>
+          </div>
+        </div>
+        <p className="election-hero__desc">
+          {meta.current_round > 1 ? 'Résultats par tour de l’élection' : 'Résultats consolidés de l’élection'}
+          {paperInfo && (paperInfo.provisional ? ' · Résultats provisoires (bureaux papier en cours)' : ' · Résultats complets')}
+        </p>
+        <div className="election-hero__actions">
           {meta.current_round > 1 && (
-            <div className="btn-row" role="tablist" aria-label="Tour affiché" style={{ marginTop: 8 }}>
+            <div className="btn-row" role="tablist" aria-label="Tour affiché">
               {[1, 2].map((n) => {
                 const active = (selectedRound ?? meta.current_round) === n;
                 return (
-                  <button key={n} role="tab" aria-selected={active} className={active ? 'btn-primary btn-small' : 'btn-secondary btn-small'}
+                  <button key={n} role="tab" aria-selected={active}
+                    className={`hero-action ${active ? 'btn-primary' : 'btn-secondary'}`}
                     onClick={() => { setSelectedRound(n === meta.current_round ? null : n); roundRef.current = n === meta.current_round ? null : n; loadResults(true); }}>
                     Tour {n}{n === meta.current_round ? ' (en cours)' : ''}
                   </button>
@@ -267,254 +301,190 @@ export default function ElectionResults() {
               })}
             </div>
           )}
-          {paperInfo && (
-            <div style={{ marginTop: 8 }}>
+          <button className="hero-action btn-secondary" onClick={() => loadResults(true)}>Rafraîchir</button>
+          <button className="hero-action btn-secondary" onClick={exportCSV}>Exporter CSV</button>
+          <button className="hero-action btn-primary" onClick={async () => {
+            try { saveBlob((await downloadProcesVerbal(electionId)).data, `proces-verbal-election-${electionId}.pdf`); }
+            catch (e) { setError(await errorDetail(e, 'Impossible de générer le procès-verbal.')); }
+          }}>Procès-verbal (PDF)</button>
+          <button className="hero-action btn-secondary" onClick={() => window.print()}>Imprimer</button>
+        </div>
+      </header>
+
+      {(successMessage || error) && (
+        <div className={`ves-toast ${error ? 'ves-toast--error' : 'ves-toast--success'}`} role="status" aria-live="polite">
+          <span>{error || successMessage}</span>
+          <button type="button" aria-label="Fermer" onClick={() => { setSuccessMessage(''); setError(''); }}>✕</button>
+        </div>
+      )}
+
+      {loading && !results.length && <LoadingBlock message="Chargement des résultats…" />}
+
+      {!loading && !error && (!results || results.length === 0) && (meta.total_votes === 0) && (
+        <section className="card manage-card">
+          <h2 className="manage-card-title">Aucun résultat disponible</h2>
+          <p className="manage-card-desc">Aucun vote n'a encore été enregistré pour cette élection.</p>
+          <div className="btn-row">
+            <button className="btn-primary btn-small" onClick={() => loadResults(true)}>Rafraîchir</button>
+            <button className="btn-secondary btn-small" onClick={() => navigate(`/institution/election/${electionId}`)}>Retour à l'élection</button>
+          </div>
+        </section>
+      )}
+
+      <div className="manage-rows">
+        <div className="manage-row manage-row--1">
+          <section className="card manage-card results-kpis">
+            <div className="results-decision">
+              <span>{finalWinner ? 'Décision finale' : predictionTitle}</span>
+              <strong>{decision || 'En attente de votes'}</strong>
+            </div>
+            <div className="results-kpis__grid">
+              <div className="results-kpi"><span>Éligibles</span><strong>{eligibleCount !== null ? eligibleCount : '—'}</strong></div>
+              <div className="results-kpi"><span>Ont voté</span><strong>{votedCount !== null ? votedCount : (meta.total_votes ?? 0)}</strong></div>
+              <div className="results-kpi"><span>Participation</span><strong>{meta.participation_rate}%</strong></div>
+              <div className="results-kpi"><span>Abstention</span><strong>{abstention}</strong></div>
+              <div className="results-kpi"><span>Votes nuls / blancs</span><strong>{nullCount} ({nullPct}%)</strong></div>
+            </div>
+          </section>
+        </div>
+
+        {(paperInfo || electionStatus === 'second_round_held') && (
+          <div className="manage-row manage-row--1">
+            {paperInfo && (
               <Alert type={paperInfo.provisional ? 'error' : 'success'}>
                 {paperInfo.provisional ? 'Résultats provisoires : ' : 'Résultats complets : '}
                 {paperInfo.bureaus_validated} bureau(x) papier validé(s) sur {paperInfo.bureaus_total} ({paperInfo.ballots} bulletins papier comptés).
               </Alert>
-            </div>
-          )}
-        </div>
-        <div className="btn-row">
-          <button className="btn-secondary" onClick={exportCSV}>Exporter CSV</button>
-          <button className="btn-primary" onClick={async () => {
-            try { saveBlob((await downloadProcesVerbal(electionId)).data, `proces-verbal-election-${electionId}.pdf`); }
-            catch (e) { setError(await errorDetail(e, 'Impossible de générer le procès-verbal.')); }
-          }}>Procès-verbal (PDF)</button>
-        </div>
-      </div>
-
-      {/* Predicted/final winner cards are rendered below in the metrics grid to avoid duplication. */}
-
-      {error && <div style={{ marginBottom: 12, color: 'red' }}>{error}</div>}
-      {loading && <div style={{ marginBottom: 12 }}>Chargement des résultats…</div>}
-
-      {!loading && !error && (!results || results.length === 0) && (meta.total_votes === 0) && (
-        <div style={{ padding: 20, borderRadius: 8, background: '#fff', border: '1px solid #eee', marginBottom: 12 }}>
-          <div style={{ fontWeight: 700, marginBottom: 8 }}>Aucun résultat disponible</div>
-          <div style={{ color: '#666', marginBottom: 12 }}>Aucun vote n'a encore été enregistré pour cette élection.</div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn-small" onClick={() => loadResults(true)}>Rafraîchir</button>
-            <button className="btn-secondary" onClick={() => navigate(`/institution/election/${electionId}`)}>Retour à l'élection</button>
+            )}
+            {electionStatus === 'second_round_held' && (
+              <Alert type="info">Un second tour a eu lieu dans cette élection. Ces chiffres sont ceux du <strong>tour 1</strong> (conservés tels quels).</Alert>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
-      <div style={{ display: 'grid', gap: 16 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 12 }}>
-          {predictedWinner && (
-            <Card>
-              <div>
-                <div style={{ color: predictionTitleColor, fontSize: 13 }}>{predictionTitle}</div>
-                <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>
-                  {predictedWinner.type === 'absolute_majority' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (majorité absolue)`}
-                  {predictedWinner.type === 'top' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (en tête)`}
-                  {predictedWinner.type === 'second_round' && `Qualifiés 2e tour: ${predictedWinner.qualified.join(', ')}`}
-                  {predictedWinner.type === 'second_round_leader' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (en tête au 2e tour)`}
-                  {predictedWinner.type === 'round2_winner' && `${predictedWinner.candidate} — ${predictedWinner.percent}% des bulletins`}
-                  {predictedWinner.type === 'tie' && `Égalité entre : ${predictedWinner.candidates.join(', ')} — à départager`}
-                  {predictedWinner.type === 'elected' && `${predictedWinner.candidate} — ${predictedWinner.percent}%`}
-                  {predictedWinner.type === 'no_majority' && `${predictedWinner.candidate} — ${predictedWinner.percent}% (aucune majorité)`}
-                </div>
-              </div>
-            </Card>
-          )}
-
-          {finalWinner && (
-            <Card>
-              <div>
-                <div style={{ color: '#6b7280', fontSize: 13 }}>Décision finale</div>
-                <div style={{ fontSize: 16, fontWeight: 700, marginTop: 6 }}>{finalWinner}</div>
-              </div>
-            </Card>
-          )}
-          <Card>
-            <div>
-              <div style={{ color: '#6b7280', fontSize: 13 }}>Total éligibles</div>
-              <div style={{ fontSize: 20, fontWeight: 700 }}>{eligibleCount !== null ? eligibleCount : '—'}</div>
-            </div>
-          </Card>
-
-          <Card>
-            <div>
-              <div style={{ color: '#6b7280', fontSize: 13 }}>Ont voté</div>
-              <div style={{ fontSize: 20, fontWeight: 700 }}>{votedCount !== null ? votedCount : (meta.total_votes ?? 0)}</div>
-            </div>
-          </Card>
-
-          <Card>
-            <div>
-              <div style={{ color: '#6b7280', fontSize: 13 }}>Abstention</div>
-              <div style={{ fontSize: 20, fontWeight: 700 }}>{(eligibleCount !== null && votedCount !== null) ? (eligibleCount - votedCount) : (eligibleCount !== null ? (eligibleCount - (meta.total_votes || 0)) : '—')}</div>
-            </div>
-          </Card>
-
-          <Card>
-            <div>
-              <div style={{ color: '#6b7280', fontSize: 13 }}>Taux de participation</div>
-              <div style={{ fontSize: 20, fontWeight: 700 }}>{meta.participation_rate}%</div>
-            </div>
-          </Card>
-
-          {/* Votes nuls */}
-          <Card>
-            <div>
-              <div style={{ color: '#6b7280', fontSize: 13 }}>Votes nuls / blancs</div>
-              <div style={{ fontSize: 20, fontWeight: 700 }}>
-                {(() => {
-                  const nul = results.find(r => r.candidate_id === null || (r.candidate_name && r.candidate_name.toLowerCase().includes('vote nul')));
-                  const nulCount = nul ? (nul.votes || 0) : 0;
-                  const total = meta.total_votes || results.reduce((s, r) => s + (r.votes || 0), 0);
-                  const pct = total ? ((nulCount / total) * 100).toFixed(1) : '0.0';
-                  return `${nulCount} (${pct}%)`;
-                })()}
-              </div>
-            </div>
-          </Card>
+        <div className="manage-row manage-row--2">
+          <section className="card manage-card">
+            <h2 className="manage-card-title">Voix par candidat</h2>
+            <div className="chart-box"><Bar data={data} options={options} role="img" aria-label="Voix par candidat" /></div>
+          </section>
+          <section className="card manage-card">
+            <h2 className="manage-card-title">Évolution des votes</h2>
+            {timeline && timeline.length > 0 ? (
+              <div className="chart-box"><Bar data={timelineData} options={timelineOptions} role="img" aria-label="Évolution des votes dans le temps" /></div>
+            ) : <p className="manage-card-desc">Aucun vote enregistré pour le moment.</p>}
+          </section>
         </div>
 
-        <div className="split-2">
-          <div style={{ background: 'white', padding: 20, borderRadius: 12, boxShadow: 'var(--shadow)' }}>
-            <div style={{ height: Math.max(160, results.length * 80) }}>
-                <Bar data={data} options={options} />
-              </div>
-              {timeline && timeline.length > 0 && (
-                <div style={{ marginTop: 18, height: 200 }}>
-                  <h3 style={{ marginTop: 0, marginBottom: 8 }}>Evolution des votes</h3>
-                  <div style={{ height: 140 }}>
-                    <Bar data={timelineData} options={timelineOptions} />
-                  </div>
+        {electionStatus === 'second_round_required' && qualifiedCandidates && qualifiedCandidates.length > 0 && (
+          <div className="manage-row manage-row--1">
+            <section className="card manage-card results-qualified">
+              <div className="manage-card-head">
+                <div>
+                  <h2 className="manage-card-title">Candidats qualifiés pour le 2e tour</h2>
+                  <p className="manage-card-desc">Mêmes électeurs et mêmes liens ; les numéros ne changent pas.</p>
                 </div>
-              )}
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {electionStatus === 'second_round_required' && qualifiedCandidates && qualifiedCandidates.length > 0 && (
-              <div className="card">
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>Candidats qualifiés pour le 2e tour</div>
-                {qualifiedCandidates.map((q) => (
-                  <div key={q.candidate_id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0' }}>
-                    <div>{q.number ? `N° ${q.number} — ` : ''}{q.candidate_name}</div>
-                    <div style={{ color: '#6b7280' }}>{q.percent}%</div>
-                  </div>
-                ))}
-                <p className="muted" style={{ fontSize: 13 }}>
-                  Le second tour se déroule dans cette même élection : mêmes électeurs, mêmes liens et postes. Les candidats non qualifiés n'apparaîtront plus ; leurs numéros ne changent pas.
-                </p>
-                <button className="btn-primary" onClick={() => {
+                <button className="btn-primary btn-small" onClick={() => {
                   setAdvError(''); setForceNeeded(false);
                   setAdvForm({ start: '', end: '', selected: qualifiedCandidates.map((c) => c.candidate_id).filter(Boolean), force: false, reason: '' });
                   setShowCreateModal(true);
                 }}>Ouvrir le 2e tour</button>
               </div>
-            )}
-            {electionStatus === 'second_round_held' && <Alert type="info">Un second tour a eu lieu dans cette élection. Ces chiffres sont ceux du <strong>tour 1</strong> (conservés tels quels).</Alert>}
-
-          {showCreateModal && (
-            <Modal title="Ouvrir le 2e tour" open={showCreateModal} onClose={() => setShowCreateModal(false)}>
-              <form onSubmit={async (e) => {
-                e.preventDefault();
-                setAdvError(''); setAdvBusy(true);
-                try {
-                  const payload = { end: new Date(advForm.end).toISOString(), qualified_candidate_ids: advForm.selected, force: advForm.force, reason: advForm.reason };
-                  if (advForm.start) payload.start = new Date(advForm.start).toISOString();
-                  await advanceToRound2(electionId, payload);
-                  setShowCreateModal(false);
-                  setSelectedRound(null); roundRef.current = null;
-                  setSuccessMessage('Le second tour est ouvert dans cette élection. Les électeurs peuvent voter à nouveau.');
-                  await loadResults(true);
-                } catch (err) {
-                  if (err.response?.data?.first_round_elected) setForceNeeded(true);
-                  setAdvError(await errorDetail(err, "Impossible d'ouvrir le second tour."));
-                } finally { setAdvBusy(false); }
-              }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <Alert type="info">Avant de continuer : le tour 1 doit être fermé, <strong>tous les postes hors ligne synchronisés</strong> et tous les bureaux papier validés. Après l'ouverture, le tour 1 ne peut plus changer.</Alert>
-                  {advError && <Alert type="error">{advError}</Alert>}
-                  <fieldset className="vote-fieldset">
-                    <legend style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6 }}>Candidats qualifiés (au moins 2)</legend>
-                    {results.filter((r) => r.candidate_id).map((r) => (
-                      <label key={r.candidate_id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '4px 0', cursor: 'pointer' }}>
-                        <input type="checkbox" style={{ width: 22, height: 22, flex: 'none' }} checked={advForm.selected.includes(r.candidate_id)}
-                          onChange={(ev) => setAdvForm((f) => ({ ...f, selected: ev.target.checked ? [...f.selected, r.candidate_id] : f.selected.filter((x) => x !== r.candidate_id) }))} />
-                        <span>{r.number ? `N° ${r.number} — ` : ''}{r.candidate_name} <span className="muted">({r.votes} voix)</span></span>
-                      </label>
-                    ))}
-                  </fieldset>
-                  <label htmlFor="adv-start">Début du 2e tour (vide = maintenant)</label>
-                  <input id="adv-start" type="datetime-local" value={advForm.start} onChange={(ev) => setAdvForm({ ...advForm, start: ev.target.value })} />
-                  <label htmlFor="adv-end">Fin du 2e tour</label>
-                  <input id="adv-end" type="datetime-local" required value={advForm.end} onChange={(ev) => setAdvForm({ ...advForm, end: ev.target.value })} />
-                  {forceNeeded && (
-                    <>
-                      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" style={{ width: 22, height: 22 }} checked={advForm.force} onChange={(ev) => setAdvForm({ ...advForm, force: ev.target.checked })} /> Ouvrir quand même (un candidat a déjà la majorité)</label>
-                      {advForm.force && <textarea aria-label="Motif" rows={2} required minLength={5} placeholder="Motif (obligatoire)" value={advForm.reason} onChange={(ev) => setAdvForm({ ...advForm, reason: ev.target.value })} />}
-                    </>
-                  )}
-                  <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-                    <LoadingButton type="submit" className="btn-primary" loading={advBusy} disabled={advForm.selected.length < 2 || !advForm.end} loadingText="Ouverture…">Ouvrir le 2e tour</LoadingButton>
-                    <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>Annuler</button>
+              <div className="results-qualified__list">
+                {qualifiedCandidates.map((q) => (
+                  <div key={q.candidate_id} className="results-qualified__item">
+                    <span>{q.number ? `N° ${q.number} — ` : ''}{q.candidate_name}</span>
+                    <strong>{q.percent}%</strong>
                   </div>
-                </div>
-              </form>
-            </Modal>
-          )}
-
-          {successMessage && <div style={{ marginTop: 8 }}><Alert type="success">{successMessage}</Alert></div>}
-
-            {(() => {
-              const filteredResults = showNullVotes ? results : results.filter(r => !(r.candidate_id === null || (r.candidate_name && r.candidate_name.toLowerCase().includes('vote nul'))));
-              const total = meta.total_votes || results.reduce((s, r) => s + (r.votes || 0), 0);
-              const totalFiltered = filteredResults.reduce((s, r) => s + (r.votes || 0), 0);
-              const leaderVotes = filteredResults.reduce((m, r) => Math.max(m, r.votes || 0), 0);
-              const leaderPercent = totalFiltered ? (leaderVotes / totalFiltered) * 100 : 0;
-
-              return (
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <div style={{ fontSize: 13, color: '#374151', fontWeight: 700 }}>Détails par candidat</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <label style={{ fontSize: 13, color: '#6b7280' }}>
-                        <input type="checkbox" checked={showNullVotes} onChange={() => setShowNullVotes(s => !s)} style={{ marginRight: 8 }} />
-                        Afficher votes nuls
-                      </label>
-                    </div>
-                  </div>
-
-                  {filteredResults.map((r) => {
-                    const isNull = r.candidate_id === null || (r.candidate_name && r.candidate_name.toLowerCase().includes('vote nul'));
-                    const percent = total ? (r.votes / total) * 100 : 0;
-                    const gap = Math.max(0, leaderPercent - percent);
-                    const barWidth = `${total ? Math.round((r.votes / total) * 100) : 0}%`;
-                    return (
-                      <div key={`${r.candidate_id || 'null'}-${r.candidate_name}`} style={{ padding: 14, borderRadius: 10, background: isNull ? '#fff7f7' : 'white', border: isNull ? '1px solid #ffd6d6' : '1px solid #eee', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                        <div>
-                          <div style={{ fontWeight: 700 }}>{r.number ? `N° ${r.number} — ` : ''}{r.candidate_name}</div>
-                          <div style={{ fontSize: 12, color: '#6b7280' }}>
-                            {r.votes} votes • {percent.toFixed(1)}%
-                            {r.votes === leaderVotes ? (
-                              <span style={{ marginLeft: 8, fontWeight: 700, color: '#0f5132' }}>Leader</span>
-                            ) : (
-                              <span style={{ marginLeft: 8, color: '#6b7280' }}>Écart vs leader: {gap.toFixed(1)} pts</span>
-                            )}
-                          </div>
-                        </div>
-                        <div style={{ width: 160 }}>
-                          <div style={{ height: 12, background: '#f1f5f9', borderRadius: 999 }}>
-                            <div style={{ width: barWidth, height: 12, background: isNull ? '#ff6b6b' : '#3b82f6', borderRadius: 999 }} />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              );
-            })()}
-
+                ))}
+              </div>
+            </section>
           </div>
+        )}
+
+        <div className="manage-row manage-row--1">
+          <section className="card manage-card">
+            <div className="manage-card-head">
+              <h2 className="manage-card-title">Détails par candidat</h2>
+              <label className="results-toggle"><input type="checkbox" checked={showNullVotes} onChange={() => setShowNullVotes((s) => !s)} /> Afficher votes nuls</label>
+            </div>
+            <div className="results-list">
+              {filteredResults.length === 0 ? <p className="manage-card-desc">Aucun résultat.</p> : filteredResults.map((r, i) => {
+                const isNull = isNullRow(r);
+                const percent = total ? (r.votes / total) * 100 : 0;
+                const gap = Math.max(0, leaderPercent - percent);
+                const isLeader = !isNull && r.votes === leaderVotes && leaderVotes > 0;
+                return (
+                  <div key={`${r.candidate_id || 'null'}-${r.candidate_name}`} className={`results-row${isNull ? ' results-row--null' : ''}`}>
+                    <span className="results-row__rank">{isNull ? '—' : i + 1}</span>
+                    <div className="results-row__main">
+                      <div className="results-row__head">
+                        <strong>{r.number ? `N° ${r.number} — ` : ''}{r.candidate_name}</strong>
+                        {isLeader && <span className="status-chip status-chip--open">En tête</span>}
+                      </div>
+                      <div className="results-row__track"><div className="results-row__fill" style={{ width: `${total ? Math.round((r.votes / total) * 100) : 0}%` }} /></div>
+                      <div className="results-row__meta">
+                        {r.votes} votes · {percent.toFixed(1)}%
+                        {!isNull && !isLeader && leaderVotes > 0 && <span> · Écart : {gap.toFixed(1)} pts</span>}
+                      </div>
+                    </div>
+                    <strong className="results-row__pct">{percent.toFixed(1)}%</strong>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
         </div>
       </div>
+
+      {showCreateModal && (
+        <Modal title="Ouvrir le 2e tour" open={showCreateModal} onClose={() => setShowCreateModal(false)}>
+          <form onSubmit={async (e) => {
+            e.preventDefault();
+            setAdvError(''); setAdvBusy(true);
+            try {
+              const payload = { end: new Date(advForm.end).toISOString(), qualified_candidate_ids: advForm.selected, force: advForm.force, reason: advForm.reason };
+              if (advForm.start) payload.start = new Date(advForm.start).toISOString();
+              await advanceToRound2(electionId, payload);
+              setShowCreateModal(false);
+              setSelectedRound(null); roundRef.current = null;
+              setSuccessMessage('Le second tour est ouvert dans cette élection. Les électeurs peuvent voter à nouveau.');
+              await loadResults(true);
+            } catch (err) {
+              if (err.response?.data?.first_round_elected) setForceNeeded(true);
+              setAdvError(await errorDetail(err, "Impossible d'ouvrir le second tour."));
+            } finally { setAdvBusy(false); }
+          }}>
+            <div className="manage-modal-form">
+              <Alert type="info">Avant de continuer : le tour 1 doit être fermé, <strong>tous les postes hors ligne synchronisés</strong> et tous les bureaux papier validés. Après l'ouverture, le tour 1 ne peut plus changer.</Alert>
+              {advError && <Alert type="error">{advError}</Alert>}
+              <fieldset className="vote-fieldset">
+                <legend className="reg-config-label">Candidats qualifiés (au moins 2)</legend>
+                {results.filter((r) => r.candidate_id).map((r) => (
+                  <label key={r.candidate_id} className="results-check">
+                    <input type="checkbox" checked={advForm.selected.includes(r.candidate_id)}
+                      onChange={(ev) => setAdvForm((f) => ({ ...f, selected: ev.target.checked ? [...f.selected, r.candidate_id] : f.selected.filter((x) => x !== r.candidate_id) }))} />
+                    <span>{r.number ? `N° ${r.number} — ` : ''}{r.candidate_name} <span className="muted">({r.votes} voix)</span></span>
+                  </label>
+                ))}
+              </fieldset>
+              <label className="dash-field" htmlFor="adv-start">Début du 2e tour (vide = maintenant)</label>
+              <input id="adv-start" type="datetime-local" value={advForm.start} onChange={(ev) => setAdvForm({ ...advForm, start: ev.target.value })} />
+              <label className="dash-field" htmlFor="adv-end">Fin du 2e tour</label>
+              <input id="adv-end" type="datetime-local" required value={advForm.end} onChange={(ev) => setAdvForm({ ...advForm, end: ev.target.value })} />
+              {forceNeeded && (
+                <>
+                  <label className="results-check"><input type="checkbox" checked={advForm.force} onChange={(ev) => setAdvForm({ ...advForm, force: ev.target.checked })} /> Ouvrir quand même (un candidat a déjà la majorité)</label>
+                  {advForm.force && <textarea aria-label="Motif" rows={2} required minLength={5} placeholder="Motif (obligatoire)" value={advForm.reason} onChange={(ev) => setAdvForm({ ...advForm, reason: ev.target.value })} />}
+                </>
+              )}
+              <div className="manage-modal-actions">
+                <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>Annuler</button>
+                <LoadingButton type="submit" className="btn-primary" loading={advBusy} disabled={advForm.selected.length < 2 || !advForm.end} loadingText="Ouverture…">Ouvrir le 2e tour</LoadingButton>
+              </div>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

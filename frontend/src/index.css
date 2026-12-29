@@ -1462,3 +1462,33 @@ button:disabled, .button:disabled {
 .ves-toast button { background: none; border: 0; padding: 2px 4px; color: inherit; font-size: 14px; cursor: pointer; margin: 0; min-height: auto; }
 @keyframes ves-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .election-hero__actions > * { flex: 0 0 auto; }
+
+/* ===== Page Résultats ===== */
+.results-page { max-width: none; width: 100%; margin: 0; padding: 0 clamp(12px, 2vw, 28px); }
+.results-kpis { gap: 14px; }
+.results-decision { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; }
+.results-decision span { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: #1d4ed8; }
+.results-decision strong { font-size: 15px; color: #0f172a; }
+.results-kpis__grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.results-kpi { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 9px; background: #f8fafc; border: 1px solid #eef2f7; }
+.results-kpi span { font-size: 11px; color: #64748b; }
+.results-kpi strong { font-size: 18px; color: #0f172a; }
+.results-toggle { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #475569; cursor: pointer; }
+.results-toggle input { width: 15px; height: 15px; accent-color: #0069d9; }
+.results-list { display: flex; flex-direction: column; gap: 8px; }
+.results-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #eef2f7; border-radius: 10px; background: #fbfdff; }
+.results-row--null { background: #fff7f7; border-color: #fecaca; }
+.results-row__rank { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 7px; background: #e8f1ff; color: #1d4ed8; font-size: 12px; font-weight: 800; }
+.results-row__main { flex: 1 1 auto; min-width: 0; }
+.results-row__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: #0f172a; }
+.results-row__track { height: 7px; border-radius: 999px; background: #e5eef8; margin: 6px 0 4px; overflow: hidden; }
+.results-row__fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0069d9, #38a3f1); }
+.results-row--null .results-row__fill { background: #f87171; }
+.results-row__meta { font-size: 11px; color: #64748b; }
+.results-row__pct { flex: none; font-size: 15px; color: #0f172a; }
+.results-qualified__list { display: flex; flex-wrap: wrap; gap: 8px; }
+.results-qualified__item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid #eef2f7; border-radius: 8px; font-size: 13px; }
+.results-check { display: flex !important; align-items: center; gap: 10px; padding: 6px 0; cursor: pointer; font-size: 13px; }
+.results-check input { width: 16px; height: 16px; flex: none; accent-color: #0069d9; }
+@media (max-width: 900px) { .results-kpis__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media print { .election-hero__actions, .results-toggle, .ves-toast { display: none !important; } }
