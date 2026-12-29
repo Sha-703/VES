@@ -214,33 +214,41 @@ export function CandidateForm({ initial = {}, onSubmit, onCancel, submitText = '
           resetForm();
         }
       }}
-      style={{ display: 'flex', flexDirection: 'column', gap: 8, opacity: isLoading ? 0.6 : 1, pointerEvents: isLoading ? 'none' : 'auto' }}
+      className="candidate-form"
     >
-      <input placeholder="Nom complet" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required disabled={isLoading} />
-      <input placeholder="Poste (ex : Président)" value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} disabled={isLoading} />
-      <textarea placeholder="Brève description" rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} disabled={isLoading} />
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <input 
-          ref={fileInputRef} 
-          type="file" 
-          accept="image/jpeg,image/jpg,image/png,image/webp,image/gif" 
-          onChange={handleFile} 
+      <div className="candidate-form__row">
+        <label className="candidate-form__field">
+          <span>Nom complet *</span>
+          <input placeholder="Nom du candidat" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required disabled={isLoading} />
+        </label>
+        <label className="candidate-form__field">
+          <span>Poste</span>
+          <input placeholder="Ex. : Président" value={form.position} onChange={(e) => setForm({ ...form, position: e.target.value })} disabled={isLoading} />
+        </label>
+      </div>
+      <label className="candidate-form__field">
+        <span>Brève description</span>
+        <textarea placeholder="Quelques mots sur le candidat…" rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} disabled={isLoading} />
+      </label>
+      <label className="candidate-form__field">
+        <span>Photo</span>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
+          onChange={handleFile}
           disabled={isLoading}
-          title="Formats acceptés : JPEG, PNG, WebP, GIF. Taille maximale : 5 MB"
-          style={{ flex: 1, minWidth: '200px' }}
+          title="JPEG, PNG, WebP, GIF · 5 Mo max"
         />
-        {preview && (
-          <div style={{ position: 'relative', display: 'inline-block' }}>
-            <img src={preview.startsWith('http') || preview.startsWith('blob:') ? preview : `${API_HOST}${preview}`} alt="aperçu" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 6 }} />
-          </div>
-        )}
-      </div>
-      <div style={{ fontSize: '0.85rem', color: '#666', marginTop: '-4px' }}>
-        📸 Formats autorisés : JPEG, PNG, WebP, GIF • Taille max : 5 MB
-      </div>
-      <div style={{ display: 'flex', gap: 8 }}>
-        <LoadingButton type="submit" className="btn-primary" loading={isLoading} loadingText="En cours…">{submitText}</LoadingButton>
-        <button type="button" className="btn-secondary" onClick={onCancel} disabled={isLoading}>Annuler</button>
+      </label>
+      <div className="candidate-form__foot">
+        {preview ? (
+          <img className="candidate-form__preview" src={preview.startsWith('http') || preview.startsWith('blob:') ? preview : `${API_HOST}${preview}`} alt="aperçu" />
+        ) : <span className="candidate-form__hint">JPEG, PNG, WebP, GIF · 5 Mo max</span>}
+        <div className="candidate-form__actions">
+          <LoadingButton type="submit" className="btn-primary btn-small" loading={isLoading} loadingText="En cours…">{submitText}</LoadingButton>
+          <button type="button" className="btn-secondary btn-small" onClick={onCancel} disabled={isLoading}>Annuler</button>
+        </div>
       </div>
     </form>
   );

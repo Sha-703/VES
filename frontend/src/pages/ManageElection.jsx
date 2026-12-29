@@ -434,13 +434,13 @@ export default function ManageElection() {
       )}
 
       <div className="manage-rows">
-        <div className="manage-row manage-row--3">
+        <div className="manage-row manage-row--2">
           <StationsPanel election={election} />
           <section className="card manage-card">
-            <div className="dash-tool-card__head">
+            <div className="manage-card-head">
               <div>
                 <h2 className="manage-card-title">Importer des électeurs</h2>
-                <p>CSV / Excel — prévisualisation après sélection.</p>
+                <p className="manage-card-desc">CSV / Excel — prévisualisation après sélection.</p>
               </div>
               <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
             </div>

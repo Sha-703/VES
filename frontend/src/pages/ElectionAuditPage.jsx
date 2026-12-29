@@ -25,6 +25,8 @@ export default function ElectionAuditPage() {
   const [digest, setDigest] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
 
   const load = useCallback(async () => {
     setError('');
@@ -78,7 +80,7 @@ export default function ElectionAuditPage() {
             <table>
               <thead><tr><th>Date</th><th>Opération</th><th>Acteur</th><th>Précision</th></tr></thead>
               <tbody>
-                {data.events.map((e) => (
+                {data.events.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((e) => (
                   <tr key={e.id}>
                     <td style={{ whiteSpace: 'nowrap' }}>{new Date(e.timestamp).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</td>
                     <td>{e.label}</td>
@@ -88,6 +90,13 @@ export default function ElectionAuditPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {data && data.events.length > PAGE_SIZE && (
+          <div className="audit-pager">
+            <button className="btn-secondary btn-small" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>← Précédent</button>
+            <span>Page {page} / {Math.ceil(data.events.length / PAGE_SIZE)}</span>
+            <button className="btn-secondary btn-small" disabled={page >= Math.ceil(data.events.length / PAGE_SIZE)} onClick={() => setPage((p) => p + 1)}>Suivant →</button>
           </div>
         )}
       </section>

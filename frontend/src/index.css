@@ -1493,3 +1493,18 @@ button:disabled, .button:disabled {
 }
 .election-hero__stat span, .election-hero__stat strong, .election-hero__updated { color: #0f172a !important; }
 .election-hero__meta .status-chip__dot { background: #10b981; }
+
+/* Formulaire candidat */
+.candidate-form { display: flex; flex-direction: column; gap: 10px; }
+.candidate-form__row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.candidate-form__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.candidate-form__field > span { font-size: 11px; font-weight: 700; color: #475569; }
+.candidate-form__field input, .candidate-form__field textarea { width: 100%; padding: 8px 10px; border: 1px solid #dbe3ec; border-radius: 8px; font-size: 12px; color: #334155; background: #fff; }
+.candidate-form__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.candidate-form__hint { font-size: 11px; color: #94a3b8; }
+.candidate-form__preview { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid #e8edf3; }
+.candidate-form__actions { display: flex; gap: 6px; margin-left: auto; }
+@media (max-width: 600px) { .candidate-form__row { grid-template-columns: minmax(0, 1fr); } }
+
+/* Pagination du journal d'audit */
+.audit-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 12px; font-size: 12px; color: #64748b; }
