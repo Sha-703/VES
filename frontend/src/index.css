@@ -1481,3 +1481,7 @@ button:disabled, .button:disabled {
 .server-banner { top: 44px; }
 .app-main { padding-top: 56px; padding-bottom: 96px; }
 @media (max-width: 600px) { .app-main { padding-bottom: 110px; } }
+
+/* Candidats : formulaire et liste côte à côte */
+.candidate-list { display: flex; flex-direction: column; gap: 8px; }
+.manage-card .candidate-card { margin: 0; padding: 10px; }
