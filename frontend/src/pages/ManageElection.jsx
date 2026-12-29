@@ -457,10 +457,13 @@ export default function ManageElection() {
           </section>
         </div>
 
-        <div className="manage-row manage-row--3">
-          <RegistrationSettings election={election} />
+        <div className="manage-row manage-row--2">
           <VoteLinkCard election={election} />
           <PaperResultsPanel election={election} />
+        </div>
+
+        <div className="manage-row manage-row--1">
+          <RegistrationSettings election={election} />
         </div>
 
         <div className="manage-row manage-row--1">

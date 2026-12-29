@@ -1396,8 +1396,21 @@ button:disabled, .button:disabled {
 .dash-import-feedback { margin-bottom: 6px; }
 .dash-tool-card__actions { justify-content: flex-start; }
 
-/* Carte Lien du vote : disposition resserrée */
-.share-card__body { gap: 10px; }
-.share-card__body img { width: 84px; height: 84px; }
-.share-card__poster { margin-left: 94px; }
-.manage-card button, .election-hero__actions button { margin-top: 0; }
+/* Carte Lien du vote */
+.share-card__content { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.share-card__content > img { flex: none; width: 96px; height: 96px; border-radius: 8px; border: 1px solid #eef2f7; }
+.share-card__side { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.share-card__link {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid #dbe3ec;
+  border-radius: 8px;
+  background: #f8fbff;
+  color: #1d4ed8;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.share-card__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.share-card__msg { font-size: 11px; color: #166534; }
+.manage-row--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) { .manage-row--2 { grid-template-columns: minmax(0, 1fr); } }

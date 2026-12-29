@@ -28,8 +28,6 @@ export default function RegistrationSettings({ election }) {
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [showForm, setShowForm] = useState(false);
-  const [showInscrits, setShowInscrits] = useState(false);
   const [qr, setQr] = useState('');
   const [rows, setRows] = useState([]);
   const [filter, setFilter] = useState('pending');
@@ -128,15 +126,19 @@ export default function RegistrationSettings({ election }) {
       </fieldset>
       {frozen && <p className="muted" style={{ fontSize: 13 }}>🔒 Le mode et le formulaire ne changent plus (vote ouvert ou inscriptions déjà reçues). Dates, maximum et texte restent modifiables.</p>}
 
-      {form.registration_mode !== 'closed' && (
-        <button type="button" className="btn-secondary btn-small manage-toggle" onClick={() => setShowForm((v) => !v)} aria-expanded={showForm}>
-          {showForm ? 'Masquer le formulaire' : 'Configurer le formulaire'}
-        </button>
-      )}
-      {form.registration_mode !== 'closed' && showForm && (
-        <>
-          <h3 style={{ marginBottom: 6 }}>Formulaire d'inscription</h3>
-          <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>Cochez « Connexion » pour les informations que l'électeur devra saisir pour voter. L'identifiant est toujours demandé.</p>
+      <button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer les réglages'}</button>
+    </section>
+
+    {form.registration_mode !== 'closed' && (
+      <section className="card manage-card" aria-labelledby="reg-config-title">
+        <h2 id="reg-config-title" className="manage-card-title">
+          {form.registration_mode === 'hybrid' ? 'Liste + lien — configuration' : 'Inscription libre — configuration'}
+        </h2>
+        <p className="manage-card-desc" style={{ color: '#6b7280' }}>
+          {form.registration_mode === 'hybrid'
+            ? "L'électeur retrouve son nom sur la liste et complète ses informations."
+            : "Toute personne ayant le lien peut s'inscrire avec un code personnel."}
+        </p>
           <div className="table-scroll" style={{ marginBottom: 8 }}>
             <table>
               <thead><tr><th>Libellé</th><th>Type</th><th>Obligatoire</th><th>Connexion</th><th /></tr></thead>
@@ -178,18 +180,12 @@ export default function RegistrationSettings({ election }) {
               <div className="form-group"><label htmlFor="reg-info">Message affiché sur la page du vote (facultatif)</label><textarea id="reg-info" rows={4} value={form.registration_info} onChange={(e) => set({ registration_info: e.target.value })} /></div>
             </div>
           </div>
-        </>
-      )}
-      <button className="btn-primary" onClick={save} disabled={busy}>{busy ? 'Enregistrement…' : 'Enregistrer les réglages'}</button>
+      </section>
+    )}
 
       {cfg.registration_mode === 'open' && (
-        <button type="button" className="btn-secondary btn-small manage-toggle" onClick={() => setShowInscrits((v) => !v)} aria-expanded={showInscrits}>
-          {showInscrits ? 'Masquer les inscrits' : 'Voir les inscrits'}
-        </button>
-      )}
-      {cfg.registration_mode === 'open' && showInscrits && (
-        <>
-          <h3 style={{ marginBottom: 6 }}>Inscrits</h3>
+        <section className="card manage-card" aria-labelledby="reg-inscrits-title">
+          <h2 id="reg-inscrits-title" className="manage-card-title">Inscrits</h2>
           <p className="muted" style={{ marginTop: 0 }}>
             {cfg.counts.approved} accepté(s) · {cfg.counts.pending} en attente · {cfg.counts.rejected} refusé(s)
           </p>
@@ -226,10 +222,8 @@ export default function RegistrationSettings({ election }) {
               </div>
             </>
           )}
-        </>
+        </section>
       )}
-    </section>
-
     </>
   );
 }
@@ -253,15 +247,18 @@ export function VoteLinkCard({ election }) {
 
   return (
     <section className="card manage-card share-card" aria-labelledby="share-title">
-      <div className="share-card__head">
-        <h2 id="share-title" className="manage-card-title">Lien du vote</h2>
-        <button className="btn-primary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier</button>
+      <h2 id="share-title" className="manage-card-title">Lien du vote</h2>
+      <div className="share-card__content">
+        {qr && <img src={qr} alt="QR code du lien de vote" width={96} height={96} />}
+        <div className="share-card__side">
+          <code className="share-card__link">{link}</code>
+          <div className="share-card__actions">
+            <button className="btn-primary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier</button>
+            <button className="btn-secondary btn-small" onClick={poster}>Affiche (QR)</button>
+          </div>
+          {msg && <span className="share-card__msg">{msg}</span>}
+        </div>
       </div>
-      <div className="share-card__body">
-        {qr && <img src={qr} alt="QR code du lien de vote" width={108} height={108} />}
-        <code className="share-card__link">{link}</code>
-      </div>
-      <button className="btn-secondary btn-small share-card__poster" onClick={poster}>Imprimer l'affiche (QR)</button>
     </section>
   );
 }
