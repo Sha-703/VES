@@ -217,7 +217,29 @@ export default function RegistrationSettings({ election }) {
       )}
     </section>
 
-    <section className="card share-card" style={{ marginBottom: 18 }} aria-labelledby="share-title">
+    </>
+  );
+}
+
+/** Carte indépendante : lien du vote, QR code et affiche imprimable. */
+export function VoteLinkCard({ election }) {
+  const [qr, setQr] = useState('');
+  const [msg, setMsg] = useState('');
+  const link = `${window.location.origin}${window.location.pathname}#/e/${election.slug}`;
+
+  useEffect(() => {
+    if (election.slug) QRCode.toDataURL(link, { width: 240, margin: 1 }).then(setQr).catch(() => {});
+  }, [election.slug, link]);
+
+  const poster = () => {
+    const w = window.open('', '_blank');
+    if (!w) return;
+    w.document.write(`<html><head><title>Affiche</title><style>body{font-family:sans-serif;text-align:center;padding:40px}h1{font-size:34px}img{width:320px}p{font-size:20px;word-break:break-all}</style></head><body><h1>${election.title.replace(/</g, '&lt;')}</h1><p>Scannez pour vous inscrire ou voter</p><img src="${qr}" alt="QR code"/><p>${link}</p></body></html>`);
+    w.document.close(); w.focus(); w.print();
+  };
+
+  return (
+    <section className="card share-card" aria-labelledby="share-title">
       <div className="share-card__head">
         <h2 id="share-title" style={{ margin: 0 }}>Lien du vote</h2>
         <button className="btn-primary btn-small" onClick={() => navigator.clipboard?.writeText(link).then(() => setMsg('Lien copié.'))}>Copier</button>
@@ -228,6 +250,5 @@ export default function RegistrationSettings({ election }) {
       </div>
       <button className="btn-secondary btn-small share-card__poster" onClick={poster}>Imprimer l'affiche (QR)</button>
     </section>
-    </>
   );
 }

@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { getElection, getVoters, deleteElection, updateElection, updateVoter, openElection, closeElection, errorDetail, importVoters, importVotersPreview } from '../services/api';
 import { Card, Alert, Modal } from '../components/FormComponents';
 import ElectionReminders from '../components/ElectionReminders';
-import RegistrationSettings from '../components/RegistrationSettings';
+import RegistrationSettings, { VoteLinkCard } from '../components/RegistrationSettings';
 import StationsPanel from '../components/StationsPanel';
 import PaperResultsPanel from '../components/PaperResultsPanel';
 import ElectionAuditLog from '../components/ElectionAuditLog';
@@ -263,42 +263,32 @@ export default function ManageElection() {
 
   return (
     <div className="page-wrap manage-page">
-      <div className="page-head manage-hero">
-        <div className="page-head__main">
-          <div className="manage-hero__top">
-            <button onClick={() => navigate('/institution/dashboard')} style={styles.backBtn}>← Retour</button>
-            <div className="manage-hero__right">
-            <div className="manage-hero__meta">
-            <span className="status-chip" style={{ ...styles.statusBadge, background: 'rgba(255,255,255,0.18)', color: '#fff' }}>
-              <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
-                <circle cx="4" cy="4" r="4" fill={(election?.is_open || (ballots && ballots.some(b => b.status === 'open'))) ? '#10b981' : '#9ca3af'} />
-              </svg>
-              {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? 'Ouverte' : 'Fermée'}
-            </span>
-            {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour en cours</span>}
-            {lastUpdated && <span className="manage-hero__updated">Maj {lastUpdated.toLocaleTimeString()}</span>}
+      <div className="election-hero">
+        <div className="election-hero__row">
+          <button onClick={() => navigate('/institution/dashboard')} className="election-hero__back">← Retour</button>
+          <div className="election-hero__group">
+            <h1 className="election-hero__title">{election.title}</h1>
+            <div className="election-hero__stats">
+              <div className="election-hero__stat"><span>Total votants</span><strong>{voters.length}</strong></div>
+              <div className="election-hero__stat"><span>Ont voté</span><strong>{election.voted_voters_count ?? 0}</strong></div>
             </div>
-            <div className="stat-row">
-              <div style={styles.metricCardSmall}>
-                <div style={{ fontSize: 12, color: '#6b7280' }}>Total votants</div>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{voters.length}</div>
-              </div>
-              <div style={styles.metricCardSmall}>
-                <div style={{ fontSize: 12, color: '#6b7280' }}>Ont voté</div>
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{election.voted_voters_count ?? 0}</div>
-              </div>
-            </div>
-            <h1 className="page-title">{election.title}</h1>
+            <div className="election-hero__meta">
+              <span className="status-chip" style={styles.statusBadge}>
+                <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden>
+                  <circle cx="4" cy="4" r="4" fill={(election?.is_open || (ballots && ballots.some(b => b.status === 'open'))) ? '#10b981' : '#9ca3af'} />
+                </svg>
+                {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? 'Ouverte' : 'Fermée'}
+              </span>
+              {election.current_round > 1 && <span className="status-chip status-chip--open">2e tour</span>}
+              {lastUpdated && <span className="election-hero__updated">Maj {lastUpdated.toLocaleTimeString()}</span>}
             </div>
           </div>
-          <div style={{ color: '#666', fontSize: 14 }}>{election.description}</div>
         </div>
-        <div className="page-head__side">
-
-          <div className="action-stack">
+        {election.description && <p className="election-hero__desc">{election.description}</p>}
+        <div className="election-hero__actions">
             { /* Open/Close election button */ }
             {election?.is_open || (ballots && ballots.some(b => b.status === 'open')) ? (
-              <LoadingButton className="btn-danger" style={{ width: '100%' }} loading={openLoading} onClick={async () => {
+              <LoadingButton className="btn-danger" loading={openLoading} onClick={async () => {
                 setOpenLoading(true);
                 try {
                   const resp = await closeElection(electionId);
@@ -337,7 +327,7 @@ export default function ManageElection() {
                 }
               }}>Fermer</LoadingButton>
             ) : (
-              <LoadingButton className="btn-success" style={{ width: '100%' }} loading={openLoading} onClick={async () => {
+              <LoadingButton className="btn-success" loading={openLoading} onClick={async () => {
                 setOpenLoading(true);
                 try {
                   // ouvrir immédiatement pour rendre les scrutins disponibles maintenant
@@ -424,8 +414,6 @@ export default function ManageElection() {
                 <LoadingButton className="btn-danger" onClick={confirmDeleteElection} loading={deleteLoading} loadingText="Suppression…">Supprimer</LoadingButton>
               </div>
             </Modal>
-
-          </div>
         </div>
       </div>
 
@@ -436,42 +424,49 @@ export default function ManageElection() {
         </Alert>
       )}
 
-      <div className="manage-grid">
-      <section className="dash-tool-card">
-        <div className="dash-tool-card__head">
-          <div>
-            <h3>Importer des électeurs</h3>
-            <p>CSV / Excel — prévisualisation après sélection. Les électeurs sont ajoutés à cette élection.</p>
-          </div>
-          <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
+      <div className="manage-rows">
+        <div className="manage-row manage-row--3">
+          <StationsPanel election={election} />
+          <ElectionAuditLog electionId={electionId} />
+          <section className="dash-tool-card">
+            <div className="dash-tool-card__head">
+              <div>
+                <h3>Importer des électeurs</h3>
+                <p>CSV / Excel — prévisualisation après sélection.</p>
+              </div>
+              <button className="btn-secondary btn-small" onClick={() => navigate('/institution/imports')}>Historique</button>
+            </div>
+            <input
+              className="dash-file"
+              key={selectedFile ? selectedFile.name : 'file-input'}
+              type="file"
+              accept=".csv, .xlsx, .xls"
+              onChange={handleFileChange}
+            />
+            {(importLoading || importResult || previewResult) && (
+              <div className="dash-import-feedback">
+                {importLoading && <span className="dash-import-feedback__spin" role="status">Traitement du fichier…</span>}
+                {importResult && <span className="dash-import-feedback__ok">{(importResult.created || 0)} créés • {(importResult.updated || 0)} mis à jour</span>}
+                {previewResult && <span className="dash-import-feedback__preview">{previewResult.total_rows} lignes • {previewResult.eligible} valides • {previewResult.invalid} invalides</span>}
+              </div>
+            )}
+            <div className="dash-tool-card__actions">
+              <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…">Importer</LoadingButton>
+              <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} disabled={!selectedFile}>Annuler</button>
+            </div>
+          </section>
         </div>
-        <input
-          className="dash-file"
-          key={selectedFile ? selectedFile.name : 'file-input'}
-          type="file"
-          accept=".csv, .xlsx, .xls"
-          onChange={handleFileChange}
-        />
-        {(importLoading || importResult || previewResult) && (
-          <div className="dash-import-feedback">
-            {importLoading && <span className="dash-import-feedback__spin" role="status">Traitement du fichier…</span>}
-            {importResult && <span className="dash-import-feedback__ok">{(importResult.created || 0)} créés • {(importResult.updated || 0)} mis à jour</span>}
-            {previewResult && <span className="dash-import-feedback__preview">{previewResult.total_rows} lignes • {previewResult.eligible} valides • {previewResult.invalid} invalides</span>}
-          </div>
-        )}
-        <div className="dash-tool-card__actions">
-          <LoadingButton type="button" className="btn-primary" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…">Importer</LoadingButton>
-          <button type="button" className="btn-secondary" onClick={() => setSelectedFile(null)} disabled={!selectedFile}>Annuler</button>
+
+        <div className="manage-row manage-row--3">
+          <RegistrationSettings election={election} />
+          <VoteLinkCard election={election} />
+          <PaperResultsPanel election={election} />
         </div>
-      </section>
 
-      <RegistrationSettings election={election} />
-      <StationsPanel election={election} />
-      <PaperResultsPanel election={election} />
-      <ElectionReminders election={election} />
-      <ElectionAuditLog electionId={electionId} />
-
-      {/* Votants tab removed per UX request; voters list shown by default */}
+        <div className="manage-row manage-row--1">
+          <ElectionReminders election={election} />
+        </div>
+      </div>
 
       {activeTab === 'voters' && (
         <section className="card manage-voters">
@@ -514,7 +509,6 @@ export default function ManageElection() {
           {filteredVoters.length === 0 && <p style={{ textAlign: 'center', color: '#6b7280' }}>Aucun votant ne correspond à la recherche.</p>}
         </section>
       )}
-      </div>
     </div>
   );
 }
