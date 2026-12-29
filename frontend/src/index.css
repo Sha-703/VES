@@ -1433,3 +1433,24 @@ button:disabled, .button:disabled {
 .reg-auto-approve { display: flex !important; align-items: center; gap: 8px; cursor: pointer; }
 .reg-auto-approve input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: #0069d9; }
 @media (max-width: 900px) { .reg-config-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Page Paramètres : même-esprit que la page élection */
+.settings-page { max-width: none; width: 100%; margin: 0; padding: 0 clamp(12px, 2vw, 28px); }
+.settings-hero {
+  background: linear-gradient(135deg, #0b3d91 0%, #0069d9 55%, #2f8fe6 100%);
+  color: #fff;
+  padding: 18px 22px;
+  border-radius: 12px;
+  margin: 16px 0 18px;
+  box-shadow: 0 14px 32px rgba(0, 86, 179, 0.18);
+}
+.settings-hero__row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.settings-hero__row > button { background: #fff; color: #0b3d91; border: 0; }
+.settings-hero__title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.settings-hero h1 { margin: 0; font-size: clamp(1.2rem, 2vw, 1.6rem); font-weight: 800; color: #fff; }
+.settings-hero p { margin: 8px 0 0; font-size: 12px; color: rgba(255,255,255,0.85); }
+.settings-hero .settings-head__badge { background: rgba(255,255,255,0.16); color: #fff; }
+.settings-card .form-container { padding: 0; }
+.settings-card .form-group { margin-bottom: 8px; }
+.settings-card .form-group label { font-size: 12px; margin-bottom: 4px; }
+.settings-card button[type="submit"] { margin-top: 8px; }
