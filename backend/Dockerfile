@@ -1,4 +1,5 @@
-FROM python:3.11-slim
+# Django 6.x exige Python >= 3.12
+FROM python:3.13-slim
 
 ENV PYTHONDONTWRITEBYTECODE 1
 ENV PYTHONUNBUFFERED 1

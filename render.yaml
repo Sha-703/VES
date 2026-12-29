@@ -3,7 +3,7 @@
     name: elections-backend
     env: docker
     dockerfilePath: backend/Dockerfile
-    branch: main
+    branch: clean-main
     plan: free
     startCommand: /app/entrypoint.sh
     # Région : gardez la MÊME région que la base Neon (ex. oregon <-> aws-us-west-2).
@@ -25,7 +25,7 @@
 
   - type: static_site
     name: elections-frontend
-    branch: main
+    branch: clean-main
     plan: free
     buildCommand: "cd frontend && npm ci && npm run build"
     publishPath: frontend/dist
@@ -33,6 +33,13 @@
       - key: VITE_API_BASE_URL
         value: "https://ves-mg2a.onrender.com"
 
+# Variables OPTIONNELLES à ajouter dans le tableau de bord Render (jamais dans ce fichier) :
+#   EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+#   EMAIL_HOST, EMAIL_PORT, EMAIL_USE_TLS, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL
+#   FRONTEND_URL (déjà ci-dessus ; utilisé pour les liens dans les emails)
+#   CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET (photos des candidats)
+#   CSRF_TRUSTED_ORIGINS (si un autre domaine que celui par défaut)
+#
 # Notes:
 # - DATABASE_URL se saisit dans le tableau de bord Render (jamais dans ce fichier). Voir backend/MIGRATION_POSTGRES.md.
 # - Pour un vrai scrutin : plan payant (toujours allumé) pour le backend, et plan Neon sans mise en veille.
