@@ -127,7 +127,7 @@ class Candidate(models.Model):
     name = models.CharField(max_length=200)
     bio = models.TextField(blank=True)
     # Photo du candidat (optionnelle)
-    photo = models.ImageField(upload_to='candidates/', null=True, blank=True)
+    photo = models.ImageField(upload_to='candidates/', null=True, blank=True, max_length=500)
     position = models.CharField(max_length=100, blank=True)  # ex : "Président de classe"
     # Numéro du candidat (affiché sur l'écran de vote, les affiches et les résultats : le même numéro que sur le bulletin papier)
     number = models.PositiveSmallIntegerField(null=True, blank=True)

@@ -65,15 +65,16 @@ class CandidateSerializer(serializers.ModelSerializer):
         return value
 
     def get_photo_url(self, obj):
-        """Retourne l'URL absolue de la photo une fois retournée."""
+        """Retourne l'URL de la photo (Cloudinary ou stockage local en URL absolue)."""
         if not obj.photo:
             return None
+        value = str(obj.photo)
+        if value.startswith(('http://', 'https://')):
+            return value
         request = self.context.get('request')
         if request:
-            # Retourner l'URL absolue
-            return request.build_absolute_uri(obj.photo.url) if obj.photo else None
-        # Fallback : retourner l'URL relative si pas de contexte
-        return obj.photo.url if obj.photo else None
+            return request.build_absolute_uri(obj.photo.url)
+        return obj.photo.url
 
     def get_vote_count(self, obj):
         # Les voix par candidat ne sont visibles que par l'institution propriétaire : sinon tout

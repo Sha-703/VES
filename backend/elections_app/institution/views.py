@@ -21,6 +21,7 @@ from elections_app.rounds import active_candidates, candidate_active, requested_
 from elections_app.lock import ElectionLocked, election_is_locked, same_moment
 from elections_app.institution.voter_codes import VoterCodesMixin
 from elections_app.institution.election_reports import ElectionReportsMixin
+from elections_app.cloudinary_storage import upload_candidate_photo
 from elections_app.institution.election_registration import ElectionRegistrationMixin, MODES
 from elections_app.institution.election_field import ElectionFieldMixin
 from elections_app.institution.election_paper import ElectionPaperMixin
@@ -1037,12 +1038,18 @@ class CandidateViewSet(viewsets.ModelViewSet):
         election = get_object_or_404(Election, id=election_id, institution=institution)
         if election_is_locked(election):
             raise ElectionLocked("Élection verrouillée : on ne peut plus ajouter de candidat une fois l'élection ouverte ou votée.")
+        photo = serializer.validated_data.pop('photo', None)
+        if photo is not None:
+            serializer.validated_data['photo'] = upload_candidate_photo(photo) or photo
         serializer.save(election=election)
         AuditLog.objects.create(action='candidate_added', actor=self.request.user.username, detail={'election_id': election.id, 'candidate_name': serializer.instance.name})
 
     def perform_update(self, serializer):
         if election_is_locked(serializer.instance.election):
             raise ElectionLocked("Élection verrouillée : les candidats ne peuvent plus être modifiés.")
+        photo = serializer.validated_data.pop('photo', None)
+        if photo is not None:
+            serializer.validated_data['photo'] = upload_candidate_photo(photo) or photo
         serializer.save()
         AuditLog.objects.create(action='candidate_updated', actor=self.request.user.username, detail={'election_id': serializer.instance.election_id, 'candidate_name': serializer.instance.name})
 

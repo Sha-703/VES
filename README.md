@@ -91,3 +91,28 @@ Pour un scrutin à deux tours, le second tour se déroule dans **la même élect
 - **Un vote par électeur et par tour** ; seuls les candidats qualifiés sont proposés (en ligne, au poste, hors ligne, papier). Les numéros ne changent jamais.
 - **Résultats séparés par tour** (onglets « Tour 1 / Tour 2 ») ; le tour 1 reste intact. Le procès-verbal et l'empreinte d'intégrité couvrent les deux tours. Attestations de vote par tour.
 - **Postes hors ligne** : les éléments portent le tour ; ceux du tour 1 sont encore acceptés après l'ouverture du tour 2 (fenêtre du tour 1 archivée). Pensez à **synchroniser tous les postes avant d'ouvrir le tour 2**.
+
+## Photos des candidats : stockage gratuit sur Cloudinary
+
+Par défaut, les photos sont enregistrées sur le disque du serveur (`MEDIA_ROOT`), ce qui les perd à chaque redéploiement sur une offre gratuite (Render). Pour les stocker gratuitement et durablement sur **Cloudinary** (plan Free : 25 crédits/mois, largement suffisant pour des photos de candidats) :
+
+1. Crée un compte gratuit sur https://cloudinary.com/users/register_free
+2. Dans le tableau de bord **Cloudinary**, relève les trois valeurs de la section *Product Settings* :
+   - **Cloud Name**
+   - **API Key**
+   - **API Secret**
+3. Copie `backend/.env.example` vers `backend/.env` (déjà fait en local) et renseigne :
+   ```
+   CLOUDINARY_CLOUD_NAME=ton_cloud_name
+   CLOUDINARY_API_KEY=ta_cle_api
+   CLOUDINARY_API_SECRET=ton_secret_api
+   ```
+   Sur **Render**, ajoute ces trois variables dans *Environment* (ne jamais les committer dans Git).
+4. Redémarre le backend. Dès que les trois variables sont présentes, chaque photo ajoutée ou modifiée depuis « Gérer les candidats » est envoyée sur Cloudinary dans le dossier `ves/candidates`, et seule l'URL HTTPS est enregistrée dans la base. Les photos existantes restent inchangées.
+5. Vérification : ajoute un candidat avec photo, puis regarde l'onglet *Media Library* de Cloudinary — la photo doit apparaître dans `ves/candidates`.
+
+Notes :
+- Aucune dépendance Python supplémentaire n'est requise : l'upload signé utilise `requests` (déjà installé).
+- Les clés Cloudinary restent **côté serveur** : le navigateur n'en reçoit jamais.
+- Si une variable manque, VES retombe automatiquement sur le stockage local, sans erreur.
+- Les photos des procès-verbaux papier restent, elles, dans `PRIVATE_MEDIA_ROOT` (non publiques) : prévoir un stockage persistant séparé avant un scrutin réel.

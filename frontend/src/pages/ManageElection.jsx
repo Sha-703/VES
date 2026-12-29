@@ -378,8 +378,8 @@ export default function ManageElection() {
             )}
 
             {/* show operation feedback */}
-            {successMessage && <div style={{ marginTop: 8 }}><Alert type="success">{successMessage}</Alert></div>}
-            {error && <div style={{ marginTop: 8 }}><Alert type="error">{error}</Alert></div>}
+            {successMessage && <div className="manage-feedback"><Alert type="success">{successMessage}</Alert></div>}
+            {error && <div className="manage-feedback"><Alert type="error">{error}</Alert></div>}
             <button className="hero-action btn-primary" onClick={() => navigate(`/institution/election/${electionId}/results`)}>Voir résultats</button>
             <button className="hero-action btn-secondary" onClick={() => navigate(`/institution/election/${electionId}/candidates`)}>Gérer candidats</button>
             <button className="hero-action btn-secondary" onClick={() => setEditModalOpen(true)}>Modifier</button>
@@ -391,10 +391,10 @@ export default function ManageElection() {
 
 
             <Modal title="Modifier l'élection" open={editModalOpen} onClose={() => setEditModalOpen(false)}>
-              <form onSubmit={handleUpdateElection} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <form onSubmit={handleUpdateElection} className="manage-modal-form">
                 <input value={editForm.title} onChange={(e) => setEditForm((s) => ({ ...s, title: e.target.value }))} placeholder="Titre" required />
                 <input value={editForm.description} onChange={(e) => setEditForm((s) => ({ ...s, description: e.target.value }))} placeholder="Description" />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+                <div className="manage-modal-actions">
                   <button type="button" className="btn-secondary" onClick={() => setEditModalOpen(false)}>Annuler</button>
                   <LoadingButton type="submit" className="btn-success" loading={updateLoading} loadingText="Enregistrement…">Enregistrer</LoadingButton>
                 </div>
@@ -402,14 +402,14 @@ export default function ManageElection() {
             </Modal>
 
             <Modal title="Prolonger la clôture" open={extendOpen} onClose={() => setExtendOpen(false)}>
-              <form onSubmit={handleExtend} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <p style={{ margin: 0 }}>Une prolongation est exceptionnelle : elle est justifiée et enregistrée dans le journal d'audit.</p>
+              <form onSubmit={handleExtend} className="manage-modal-form">
+                <p className="manage-modal-note">Une prolongation est exceptionnelle : elle est justifiée et enregistrée dans le journal d'audit.</p>
                 {extendError && <Alert type="error">{extendError}</Alert>}
                 <label htmlFor="extend-end">Nouvelle date et heure de clôture</label>
                 <input id="extend-end" type="datetime-local" value={extendForm.end} min={election?.end ? toLocalInput(election.end) : undefined} onChange={(e) => setExtendForm((s) => ({ ...s, end: e.target.value }))} required />
                 <label htmlFor="extend-reason">Motif (obligatoire)</label>
                 <textarea id="extend-reason" rows={3} value={extendForm.reason} onChange={(e) => setExtendForm((s) => ({ ...s, reason: e.target.value }))} placeholder="Ex. : coupure internet sur le campus ce matin" required minLength={5} />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                <div className="manage-modal-actions">
                   <button type="button" className="btn-secondary" onClick={() => setExtendOpen(false)}>Annuler</button>
                   <LoadingButton type="submit" className="btn-primary" loading={extendLoading} loadingText="Enregistrement…">Prolonger</LoadingButton>
                 </div>
@@ -418,7 +418,7 @@ export default function ManageElection() {
 
             <Modal title="Confirmer la suppression" open={deleteModalOpen} onClose={() => setDeleteModalOpen(false)}>
               <p>Voulez-vous supprimer cette élection ? Cette action supprimera les scrutins et candidats associés.</p>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <div className="manage-modal-actions">
                 <button className="hero-action btn-secondary" onClick={() => setDeleteModalOpen(false)}>Annuler</button>
                 <LoadingButton className="hero-action btn-danger" onClick={confirmDeleteElection} loading={deleteLoading} loadingText="Suppression…">Supprimer</LoadingButton>
               </div>
@@ -490,20 +490,20 @@ export default function ManageElection() {
           </div>
 
           <div className="table-scroll">
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table className="manage-table">
               <thead>
-                <tr style={{ textAlign: 'left', borderBottom: '1px solid #f1f1f1' }}>
-                  <th style={{ padding: 10 }}>Identifiant</th>
-                  <th style={{ padding: 10 }}>Nom</th>
-                  <th style={{ padding: 10 }}>Éligible</th>
+                <tr>
+                  <th>Identifiant</th>
+                  <th>Nom</th>
+                  <th>Éligible</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredVoters.slice(0, voterLimit).map((v, i) => (
-                  <tr key={v.id} style={{ borderBottom: '1px solid #fafafa', background: i % 2 === 0 ? '#fff' : '#fbfbfb', ...styles.tableRow }}>
-                    <td style={{ padding: 10 }}>{v.identifier}</td>
-                    <td style={{ padding: 10 }}>{v.name || '—'}</td>
-                    <td style={{ padding: 10 }}>{v.eligible ? 'Oui' : 'Non'}</td>
+                  <tr key={v.id} className={i % 2 === 0 ? '' : 'is-alt'}>
+                    <td>{v.identifier}</td>
+                    <td>{v.name || '—'}</td>
+                    <td>{v.eligible ? 'Oui' : 'Non'}</td>
                     
                   </tr>
                 ))}
@@ -511,13 +511,13 @@ export default function ManageElection() {
             </table>
           </div>
           {filteredVoters.length > voterLimit && (
-            <div style={{ textAlign: 'center', marginTop: 12 }}>
+            <div className="manage-more">
               <button className="btn-secondary" onClick={() => setVoterLimit((n) => n + 25)}>
                 Afficher plus ({filteredVoters.length - voterLimit} restants)
               </button>
             </div>
           )}
-          {filteredVoters.length === 0 && <p style={{ textAlign: 'center', color: '#6b7280' }}>Aucun votant ne correspond à la recherche.</p>}
+          {filteredVoters.length === 0 && <p className="manage-empty">Aucun votant ne correspond à la recherche.</p>}
         </section>
       )}
     </div>
