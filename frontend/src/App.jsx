@@ -105,7 +105,10 @@ function AppContent() {
       </a>
       <ServerStatusBanner />
       <header className="app-header" style={{ padding: '8px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
-        <img src={logo} alt="VES logo" style={{ height: 28 }} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <img src={logo} alt="VES logo" style={{ height: 28 }} />
+          <strong style={{ fontSize: 15, letterSpacing: '0.01em' }}>VES — Vote Électronique Sûr</strong>
+        </div>
       </header>
       <main id="contenu-principal" tabIndex={-1} className="app-main">
         <Suspense fallback={<PageLoader />}>
