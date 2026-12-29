@@ -130,56 +130,64 @@ export default function RegistrationSettings({ election }) {
     </section>
 
     {form.registration_mode !== 'closed' && (
-      <section className="card manage-card" aria-labelledby="reg-config-title">
-        <h2 id="reg-config-title" className="manage-card-title">
-          {form.registration_mode === 'hybrid' ? 'Liste + lien — configuration' : 'Inscription libre — configuration'}
-        </h2>
-        <p className="manage-card-desc" style={{ color: '#6b7280' }}>
-          {form.registration_mode === 'hybrid'
-            ? "L'électeur retrouve son nom sur la liste et complète ses informations."
-            : "Toute personne ayant le lien peut s'inscrire avec un code personnel."}
-        </p>
-          <div className="table-scroll" style={{ marginBottom: 8 }}>
-            <table>
-              <thead><tr><th>Libellé</th><th>Type</th><th>Obligatoire</th><th>Connexion</th><th /></tr></thead>
-              <tbody>
-                {form.registration_fields.map((f, i) => (
-                  <tr key={i}>
-                    <td><input aria-label={`Libellé du champ ${i}`} value={f.label} disabled={frozen} onChange={(e) => setField(i, { label: e.target.value })} />
-                      {f.type === 'select' && <input aria-label="Choix séparés par des virgules" placeholder="Choix, séparés par des virgules" disabled={frozen} value={Array.isArray(f.options) ? f.options.join(', ') : (f.options || '')} onChange={(e) => setField(i, { options: e.target.value })} style={{ marginTop: 4 }} />}
-                    </td>
-                    <td><select aria-label="Type" value={f.type} disabled={frozen || f.key === 'identifier'} onChange={(e) => setField(i, { type: e.target.value })}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
-                    <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label="Obligatoire" checked={f.required} disabled={frozen || f.key === 'identifier'} onChange={(e) => setField(i, { required: e.target.checked })} style={{ width: 22, height: 22 }} /></td>
-                    <td style={{ textAlign: 'center' }}><input type="checkbox" aria-label="Sert à la connexion" checked={f.login} disabled={frozen || f.key === 'identifier' || f.type === 'select'} onChange={(e) => setField(i, { login: e.target.checked })} style={{ width: 22, height: 22 }} /></td>
-                    <td>{f.key !== 'identifier' && !frozen && <button className="btn-secondary btn-small" aria-label={`Retirer ${f.label}`} onClick={() => set({ registration_fields: form.registration_fields.filter((_, j) => j !== i) })}>✕</button>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {!frozen && (
-            <div className="btn-row" style={{ marginBottom: 12 }}>
-              {PRESETS.filter((p) => !form.registration_fields.some((f) => f.key === p.key)).map((p) => <button key={p.key} className="btn-secondary btn-small" onClick={() => addField(p)}>+ {p.label}</button>)}
-              <button className="btn-secondary btn-small" onClick={() => addField(null)}>+ Champ personnalisé</button>
-            </div>
-          )}
+      <section className="card manage-card reg-config-card" aria-labelledby="reg-config-title">
+        <div className="reg-config-head">
+          <h2 id="reg-config-title" className="manage-card-title">
+            {form.registration_mode === 'hybrid' ? 'Liste + lien — configuration' : 'Inscription libre — configuration'}
+          </h2>
+          <p className="manage-card-desc">
+            {form.registration_mode === 'hybrid'
+              ? "L'électeur retrouve son nom sur la liste et complète ses informations."
+              : "Toute personne ayant le lien peut s'inscrire avec un code personnel."}
+          </p>
+        </div>
 
-          <div className="form-split" style={{ marginBottom: 8 }}>
-            <div>
+        <div className="reg-config-grid">
+          <div className="reg-config-col">
+            <h3 className="reg-config-label">Champs d'inscription</h3>
+            <div className="table-scroll">
+              <table className="reg-fields-table">
+                <thead><tr><th>Libellé</th><th>Type</th><th>Obligatoire</th><th>Connexion</th><th /></tr></thead>
+                <tbody>
+                  {form.registration_fields.map((f, i) => (
+                    <tr key={i}>
+                      <td>
+                        <input aria-label={`Libellé du champ ${i}`} value={f.label} disabled={frozen} onChange={(e) => setField(i, { label: e.target.value })} />
+                        {f.type === 'select' && <input aria-label="Choix séparés par des virgules" placeholder="Choix, séparés par des virgules" disabled={frozen} value={Array.isArray(f.options) ? f.options.join(', ') : (f.options || '')} onChange={(e) => setField(i, { options: e.target.value })} />}
+                      </td>
+                      <td><select aria-label="Type" value={f.type} disabled={frozen || f.key === 'identifier'} onChange={(e) => setField(i, { type: e.target.value })}>{Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></td>
+                      <td className="reg-check"><input type="checkbox" aria-label="Obligatoire" checked={f.required} disabled={frozen || f.key === 'identifier'} onChange={(e) => setField(i, { required: e.target.checked })} /></td>
+                      <td className="reg-check"><input type="checkbox" aria-label="Sert à la connexion" checked={f.login} disabled={frozen || f.key === 'identifier' || f.type === 'select'} onChange={(e) => setField(i, { login: e.target.checked })} /></td>
+                      <td>{f.key !== 'identifier' && !frozen && <button className="btn-secondary btn-small" aria-label={`Retirer ${f.label}`} onClick={() => set({ registration_fields: form.registration_fields.filter((_, j) => j !== i) })}>✕</button>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {!frozen && (
+              <div className="btn-row">
+                {PRESETS.filter((p) => !form.registration_fields.some((f) => f.key === p.key)).map((p) => <button key={p.key} className="btn-secondary btn-small" onClick={() => addField(p)}>+ {p.label}</button>)}
+                <button className="btn-secondary btn-small" onClick={() => addField(null)}>+ Champ personnalisé</button>
+              </div>
+            )}
+          </div>
+
+          <div className="reg-config-col">
+            <h3 className="reg-config-label">Fenêtre et message</h3>
+            <div className="reg-config-fields">
               <div className="form-group"><label htmlFor="reg-start">Début des inscriptions</label><input id="reg-start" type="datetime-local" value={form.registration_start} onChange={(e) => set({ registration_start: e.target.value })} /></div>
               <div className="form-group"><label htmlFor="reg-end">Fin des inscriptions</label><input id="reg-end" type="datetime-local" value={form.registration_end} onChange={(e) => set({ registration_end: e.target.value })} /></div>
-              <div className="form-group"><label htmlFor="reg-max">Nombre maximum d'inscrits (facultatif)</label><input id="reg-max" type="number" min="1" value={form.registration_max} onChange={(e) => set({ registration_max: e.target.value })} /></div>
-            </div>
-            <div>
+              <div className="form-group"><label htmlFor="reg-max">Maximum d'inscrits (facultatif)</label><input id="reg-max" type="number" min="1" value={form.registration_max} onChange={(e) => set({ registration_max: e.target.value })} /></div>
               {form.registration_mode === 'open' && (
-                <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12, cursor: 'pointer' }}>
-                  <input type="checkbox" checked={form.registration_auto_approve} onChange={(e) => set({ registration_auto_approve: e.target.checked })} style={{ width: 22, height: 22, flex: 'none' }} />
+                <label className="reg-auto-approve">
+                  <input type="checkbox" checked={form.registration_auto_approve} onChange={(e) => set({ registration_auto_approve: e.target.checked })} />
                   <span>Valider automatiquement les inscriptions</span>
                 </label>
               )}
-              <div className="form-group"><label htmlFor="reg-info">Message affiché sur la page du vote (facultatif)</label><textarea id="reg-info" rows={4} value={form.registration_info} onChange={(e) => set({ registration_info: e.target.value })} /></div>
+              <div className="form-group"><label htmlFor="reg-info">Message sur la page du vote (facultatif)</label><textarea id="reg-info" rows={3} value={form.registration_info} onChange={(e) => set({ registration_info: e.target.value })} /></div>
             </div>
           </div>
+        </div>
       </section>
     )}
 

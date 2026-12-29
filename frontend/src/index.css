@@ -1414,3 +1414,22 @@ button:disabled, .button:disabled {
 .share-card__msg { font-size: 11px; color: #166534; }
 .manage-row--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 900px) { .manage-row--2 { grid-template-columns: minmax(0, 1fr); } }
+
+/* Configuration inscription : 2 colonnes nettes */
+.reg-config-card { gap: 12px; }
+.reg-config-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.reg-config-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.reg-config-col { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.reg-config-label { margin: 0; font-size: 12px; font-weight: 800; color: #0f172a; text-transform: uppercase; letter-spacing: 0.04em; }
+.reg-fields-table input, .reg-fields-table select { padding: 6px 8px; font-size: 12px; }
+.reg-fields-table th, .reg-fields-table td { padding: 6px; vertical-align: middle; }
+.reg-check { text-align: center; }
+.reg-check input { width: 16px; height: 16px; margin: 0; accent-color: #0069d9; }
+.reg-config-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reg-config-fields .form-group { margin: 0; }
+.reg-config-fields .form-group:last-child, .reg-auto-approve { grid-column: 1 / -1; }
+.reg-config-fields label { font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px; display: block; }
+.reg-config-fields input, .reg-config-fields textarea, .reg-config-fields select { padding: 7px 9px; font-size: 12px; }
+.reg-auto-approve { display: flex !important; align-items: center; gap: 8px; cursor: pointer; }
+.reg-auto-approve input { width: 16px; height: 16px; flex: none; margin: 0; accent-color: #0069d9; }
+@media (max-width: 900px) { .reg-config-grid { grid-template-columns: minmax(0, 1fr); } }
