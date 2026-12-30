@@ -117,6 +117,37 @@ def _send_verification_email(voter_id, election_id, token):
     threading.Thread(target=send, daemon=True).start()
 
 
+def _norm_email(value):
+    return str(value or '').strip().lower()
+
+
+def _submitted_emails(election, values):
+    emails = set()
+    for field in election.registration_fields:
+        if field.get('type') == 'email' and values.get(field['key']):
+            emails.add(_norm_email(values[field['key']]))
+    return {e for e in emails if e}
+
+
+def _email_already_registered(election, values):
+    """Un email ne peut servir qu'à une seule inscription par élection (mode libre)."""
+    submitted = _submitted_emails(election, values)
+    if not submitted:
+        return False
+    email_fields = [f['key'] for f in election.registration_fields if f.get('type') == 'email']
+    rows = ElectionVoterEligibility.objects.filter(election=election).exclude(status='rejected').select_related('voter')
+    for row in rows:
+        voter = row.voter
+        existing = {_norm_email(voter.email)} if voter.email else set()
+        for key in email_fields:
+            val = get_value(voter, key)
+            if val:
+                existing.add(_norm_email(val))
+        if submitted & existing:
+            return True
+    return False
+
+
 NOT_ON_LIST = {'detail': "Vos informations ne correspondent pas à la liste électorale de ce vote. Vérifiez-les ou contactez l'organisateur."}
 
 
@@ -164,6 +195,10 @@ def public_register(request, slug):
     code = generate_code()
     try:
         with transaction.atomic():
+            # Sérialise les inscriptions concurrentes d'une même élection (PostgreSQL)
+            list(ElectionVoterEligibility.objects.filter(election=election).select_for_update())
+            if _email_already_registered(election, values):
+                return Response({'detail': 'Cette adresse email est déjà inscrite à ce vote. Une seule inscription par adresse email est autorisée.'}, status=status.HTTP_409_CONFLICT)
             if voter is None:
                 voter = Voter(institution=election.institution, election=election, identifier=key_value)
             for field in election.registration_fields:

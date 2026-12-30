@@ -278,3 +278,21 @@ class HybridRegistrationTests(RegistrationBase):
         self.client.credentials()
         self.assertEqual(self.login({'identifier': 'M001', 'name': 'Alice Mukendi'}).status_code, 400)
         self.assertEqual(self.login({'identifier': 'M001', 'name': 'Alice Mukendi'}, code).status_code, 200)
+
+
+class EmailUniquenessTests(RegistrationBase):
+    def test_same_email_different_identifier_rejected(self):
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        first = self.register({'identifier': 'E001', 'name': 'Alice', 'email': 'Unique@Example.com'})
+        self.assertEqual(first.status_code, 201, first.content)
+        second = self.register({'identifier': 'E002', 'name': 'Bob', 'email': 'unique@example.com '})
+        self.assertEqual(second.status_code, 409, second.content)
+        self.assertIn('email', second.json()['detail'].lower())
+
+    def test_different_email_same_identifier_rejected(self):
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        self.assertEqual(self.register({'identifier': 'E003', 'name': 'Alice', 'email': 'a@example.com'}).status_code, 201)
+        second = self.register({'identifier': 'e003', 'name': 'Alice 2', 'email': 'b@example.com'})
+        self.assertEqual(second.status_code, 409, second.content)
