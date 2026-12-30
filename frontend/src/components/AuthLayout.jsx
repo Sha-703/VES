@@ -11,13 +11,14 @@ export default function AuthLayout({ children, onTitleTap }) {
   return (
     <div className="auth-screen">
       <aside className="auth-aside">
-        <div
-          className="auth-brand"
-          onClick={onTitleTap}
-          style={onTitleTap ? { cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' } : undefined}
-        >
+        <div className="auth-brand">
           <img src={logo} alt="VES" className="auth-brand-logo" />
-          <h1>VES — Vote Électronique Sûr</h1>
+          <h1
+            onClick={onTitleTap}
+            style={onTitleTap ? { cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' } : undefined}
+          >
+            VES — Vote Électronique Sûr
+          </h1>
           <p>Plateforme moderne pour organiser et gérer des élections en ligne</p>
         </div>
       </aside>
