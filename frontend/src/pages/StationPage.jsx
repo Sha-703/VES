@@ -170,18 +170,20 @@ export default function StationPage() {
 
   if (!authed) {
     return (
-      <form className="card" onSubmit={login} style={{ maxWidth: 440, margin: '0 auto' }}>
-        <h1 style={{ fontSize: '1.5rem', marginTop: 0 }}>Poste de vote</h1>
-        <p className="muted">Saisissez la clé du poste fournie par l'organisateur.</p>
-        {error && <Alert type="error">{error}</Alert>}
-        <div className="form-group">
-          <label htmlFor="station-key">Clé du poste</label>
-          <input id="station-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required />
-        </div>
-        <LoadingButton type="submit" className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Ouvrir le poste</LoadingButton>
-        {hasPending && <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{pending.checkins} vote(s) enregistré(s) hors ligne attendent d'être envoyés : connectez-vous pour les synchroniser.</p>}
-        {!online && <p className="muted" style={{ fontSize: 13 }}>Pas de connexion : la clé ne peut pas être vérifiée.</p>}
-      </form>
+      <div className="container station-page">
+        <form className="card manage-card station-login" onSubmit={login}>
+          <h1 className="manage-card-title" style={{ fontSize: 18 }}>Poste de vote</h1>
+          <p className="manage-card-desc">Saisissez la clé du poste fournie par l'organisateur.</p>
+          {error && <Alert type="error">{error}</Alert>}
+          <label className="candidate-form__field" htmlFor="station-key">
+            <span>Clé du poste</span>
+            <input id="station-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required />
+          </label>
+          <LoadingButton type="submit" className="btn-primary" loading={busy} loadingText="Connexion…">Ouvrir le poste</LoadingButton>
+          {hasPending && <p className="manage-card-desc">{pending.checkins} vote(s) enregistré(s) hors ligne attendent d'être envoyés : connectez-vous pour les synchroniser.</p>}
+          {!online && <p className="manage-card-desc">Pas de connexion : la clé ne peut pas être vérifiée.</p>}
+        </form>
+      </div>
     );
   }
   if (!me) return <div role="status" style={{ textAlign: 'center', padding: 40 }}>{error ? <Alert type="error">{error}</Alert> : 'Chargement…'}</div>;
@@ -233,80 +235,91 @@ export default function StationPage() {
 
   // ------------------------------------------------------------------ bureau de l'agent
   return (
-    <div style={{ maxWidth: 720, margin: '0 auto' }}>
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="toolbar" style={{ marginBottom: 0 }}>
-          <div>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>{me.election.institution} — {me.station.name}</p>
-            <h1 style={{ fontSize: '1.3rem', margin: '2px 0' }}>{me.election.title}{me.election.round > 1 ? ' — 2e tour' : ''}</h1>
-            <span className={`status-chip ${me.election.voting_open ? 'status-chip--open' : 'status-chip--closed'}`}>
-              <span className="status-chip__dot" aria-hidden="true" />{me.election.voting_open ? 'Vote ouvert' : 'Vote fermé'}
-            </span>
+    <div className="container station-page">
+      <header className="election-hero">
+        <div className="election-hero__row">
+          <div className="election-hero__group" style={{ justifyContent: 'flex-start' }}>
+            <div>
+              <p className="station-hero__eyebrow">{me.election.institution} — {me.station.name}</p>
+              <h1 className="election-hero__title">{me.election.title}{me.election.round > 1 ? ' — 2e tour' : ''}</h1>
+            </div>
           </div>
-          <div style={{ textAlign: 'right' }}>
-            <strong style={{ fontSize: '1.6rem' }}>{me.votes}</strong><div className="muted" style={{ fontSize: 13 }}>{offlineMode ? 'votes hors ligne' : 'votes à ce poste'}</div>
-            <button className="btn-secondary btn-small" onClick={logout} style={{ marginTop: 6 }}>Quitter</button>
-          </div>
-        </div>
-      </div>
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="toolbar" style={{ marginBottom: 0 }}>
-          <div>
-            <span className={`status-chip ${offlineMode ? 'status-chip--closed' : 'status-chip--open'}`}><span className="status-chip__dot" aria-hidden="true" />{offlineMode ? 'Mode hors ligne' : 'En ligne'}</span>
-            {hasPending && <div style={{ fontSize: 13, marginTop: 4 }}><strong>{pending.checkins}</strong> vote(s) à synchroniser</div>}
-            {bundle && <div className="muted" style={{ fontSize: 12 }}>Prêt hors ligne : {bundle.roll.length} électeurs · {new Date(bundle.generated_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</div>}
-          </div>
-          <div className="btn-row">
-            <LoadingButton className="btn-secondary btn-small" onClick={prepare} loading={busy} disabled={!online} loadingText="Préparation…">{bundle ? 'Actualiser les données' : 'Préparer le mode hors ligne'}</LoadingButton>
-            <LoadingButton className="btn-primary btn-small" onClick={syncNow} loading={syncing} disabled={!online || !hasPending} loadingText="Envoi…">Synchroniser</LoadingButton>
+          <div className="election-hero__meta">
+            <span className="election-hero__stat"><span>{me.election.voting_open ? 'Statut' : 'État'}</span><strong>{me.election.voting_open ? 'Ouvert' : 'Fermé'}</strong></span>
+            <span className="election-hero__stat"><span>{offlineMode ? 'Votes hors ligne' : 'Votes au poste'}</span><strong>{me.votes}</strong></span>
+            <button type="button" className="election-hero__back" onClick={logout}>Quitter</button>
           </div>
         </div>
-        <label style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 10, cursor: 'pointer', fontSize: 14 }}>
-          <input type="checkbox" checked={forceOffline} onChange={(e) => setForceOffline(e.target.checked)} style={{ width: 22, height: 22, flex: 'none' }} />
-          <span>Travailler hors ligne même si internet est disponible</span>
-        </label>
-      </div>
-      {error && <Alert type="error">{error}</Alert>}
-      {info && <Alert type="success">{info}</Alert>}
-      {report && (
-        <Alert type={report.rejected.length || report.excess || report.unreadable ? 'error' : 'success'}>
-          <strong>Synchronisation terminée : {report.accepted} vote(s) envoyé(s).</strong>
-          {report.rejected.length > 0 && (
-            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-              {report.rejected.map((r, i) => {
-                const v = bundle?.roll.find((x) => x.id === Number(r.voter_id));
-                return <li key={i}>{v ? `${v.name || v.identifier} (${v.identifier})` : 'Électeur'} — non retenu : {REASONS[r.reason] || r.reason}</li>;
-              })}
-            </ul>
-          )}
-          {(report.excess > 0 || report.unreadable > 0) && <div>{report.excess + report.unreadable} bulletin(s) écarté(s) par le serveur (liés aux pointages non retenus). L'organisateur en est informé dans le journal.</div>}
-        </Alert>
-      )}
-      <div className="card">
-        <h2 style={{ marginTop: 0 }}>1. Retrouver l'électeur</h2>
-        <label htmlFor="station-search" className="sr-only">Matricule ou nom</label>
-        <input id="station-search" ref={searchRef} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Matricule ou nom (2 lettres minimum)" autoComplete="off" />
-        <label style={{ display: 'flex', gap: 10, alignItems: 'center', margin: '10px 0', cursor: 'pointer' }}>
-          <input type="checkbox" checked={assisted} onChange={(e) => setAssisted(e.target.checked)} style={{ width: 22, height: 22, flex: 'none' }} />
-          <span>L'électeur a besoin d'aide de l'agent (noté, sans le choix)</span>
-        </label>
-        {query.trim().length >= 2 && results.length === 0 && <p className="muted">Aucun électeur trouvé sur la liste.</p>}
-        <ul className="station-results">
-          {results.map((r) => (
-            <li key={r.id}>
-              <div style={{ minWidth: 0 }}>
-                <strong>{r.name || r.identifier}</strong>
-                <div className="muted" style={{ fontSize: 13 }}>{r.identifier} · {STATE_LABEL[r.state]}</div>
+      </header>
+
+      <div className="manage-rows">
+        <div className="manage-row manage-row--1">
+          <section className="card manage-card station-status">
+            <div className="manage-card-head">
+              <div className="station-status__left">
+                <span className={`status-chip ${offlineMode ? 'status-chip--closed' : 'status-chip--open'}`}>
+                  <span className="status-chip__dot" aria-hidden="true" />{offlineMode ? 'Mode hors ligne' : 'En ligne'}
+                </span>
+                {hasPending && <span className="station-status__pending"><strong>{pending.checkins}</strong> vote(s) à synchroniser</span>}
+                {bundle && <span className="manage-card-desc">Prêt hors ligne : {bundle.roll.length} électeurs · {new Date(bundle.generated_at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span>}
               </div>
-              {r.state === 'voted' ? <span className="muted">—</span> : (
-                <button className="btn-primary" disabled={busy || !me.election.voting_open || (r.state === 'waiting' && !r.checkin_id)} onClick={() => startVote(r)}>
-                  {r.state === 'waiting' ? 'Reprendre' : 'Pointer et faire voter'}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>Vérifiez la pièce d'identité avant de pointer. Après le pointage, tendez l'appareil à l'électeur : l'agent ne regarde pas l'écran.</p>
+              <div className="btn-row">
+                <LoadingButton className="btn-secondary btn-small" onClick={prepare} loading={busy} disabled={!online} loadingText="Préparation…">{bundle ? 'Actualiser les données' : 'Préparer le mode hors ligne'}</LoadingButton>
+                <LoadingButton className="btn-primary btn-small" onClick={syncNow} loading={syncing} disabled={!online || !hasPending} loadingText="Envoi…">Synchroniser</LoadingButton>
+              </div>
+            </div>
+            <label className="station-offline-toggle">
+              <input type="checkbox" checked={forceOffline} onChange={(e) => setForceOffline(e.target.checked)} />
+              <span>Travailler hors ligne même si internet est disponible</span>
+            </label>
+          </section>
+        </div>
+
+        {error && <Alert type="error">{error}</Alert>}
+        {info && <Alert type="success">{info}</Alert>}
+        {report && (
+          <Alert type={report.rejected.length || report.excess || report.unreadable ? 'error' : 'success'}>
+            <strong>Synchronisation terminée : {report.accepted} vote(s) envoyé(s).</strong>
+            {report.rejected.length > 0 && (
+              <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+                {report.rejected.map((r, i) => {
+                  const v = bundle?.roll.find((x) => x.id === Number(r.voter_id));
+                  return <li key={i}>{v ? `${v.name || v.identifier} (${v.identifier})` : 'Électeur'} — non retenu : {REASONS[r.reason] || r.reason}</li>;
+                })}
+              </ul>
+            )}
+            {(report.excess > 0 || report.unreadable > 0) && <div>{report.excess + report.unreadable} bulletin(s) écarté(s) par le serveur (liés aux pointages non retenus). L'organisateur en est informé dans le journal.</div>}
+          </Alert>
+        )}
+
+        <div className="manage-row manage-row--1">
+          <section className="card manage-card">
+            <h2 className="manage-card-title">1. Retrouver l'électeur</h2>
+            <label htmlFor="station-search" className="sr-only">Matricule ou nom</label>
+            <input id="station-search" className="station-search" ref={searchRef} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Matricule ou nom (2 lettres minimum)" autoComplete="off" />
+            <label className="station-offline-toggle">
+              <input type="checkbox" checked={assisted} onChange={(e) => setAssisted(e.target.checked)} />
+              <span>L'électeur a besoin d'aide de l'agent (noté, sans le choix)</span>
+            </label>
+            {query.trim().length >= 2 && results.length === 0 && <p className="manage-card-desc">Aucun électeur trouvé sur la liste.</p>}
+            <ul className="station-results">
+              {results.map((r) => (
+                <li key={r.id}>
+                  <div style={{ minWidth: 0 }}>
+                    <strong>{r.name || r.identifier}</strong>
+                    <div className="manage-card-desc">{r.identifier} · {STATE_LABEL[r.state]}</div>
+                  </div>
+                  {r.state === 'voted' ? <span className="muted">—</span> : (
+                    <button type="button" className="btn-primary btn-small" disabled={busy || !me.election.voting_open || (r.state === 'waiting' && !r.checkin_id)} onClick={() => startVote(r)}>
+                      {r.state === 'waiting' ? 'Reprendre' : 'Pointer et faire voter'}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="station-note">Vérifiez la pièce d'identité avant de pointer. Après le pointage, tendez l'appareil à l'électeur : l'agent ne regarde pas l'écran.</p>
+          </section>
+        </div>
       </div>
     </div>
   );

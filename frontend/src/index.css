@@ -1512,3 +1512,36 @@ button:disabled, .button:disabled {
   opacity: 0.75;
 }
 .ves-password__toggle:hover { opacity: 1; }
+
+/* Postes de vote assistés : cartes compactes */
+.station-key-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid #fcd34d; border-radius: 10px; background: #fffbeb; }
+.station-key-card > div:first-child { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.station-key-card__label { font-size: 11px; font-weight: 700; color: #92400e; }
+.station-key-card__code { font-size: 17px; font-weight: 800; letter-spacing: 1px; color: #78350f; }
+.station-key-card__hint { font-size: 10px; color: #a16207; overflow-wrap: anywhere; }
+.station-add { display: flex; gap: 6px; }
+.station-add input { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border: 1px solid #dbe3ec; border-radius: 8px; font-size: 12px; }
+.station-add button { flex: none; }
+.station-summary { display: flex; gap: 14px; flex-wrap: wrap; padding: 6px 0; font-size: 11px; color: #64748b; }
+.station-summary strong { color: #0f172a; font-size: 13px; margin-right: 3px; }
+.station-list { display: flex; flex-direction: column; gap: 8px; }
+.station-item { padding: 10px 12px; border: 1px solid #eef2f7; border-radius: 10px; background: #fbfdff; }
+.station-item--off { opacity: 0.6; }
+.station-item__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #0f172a; }
+.station-item__stats { display: flex; gap: 14px; flex-wrap: wrap; margin: 6px 0; font-size: 11px; color: #64748b; }
+.station-item__stats strong { color: #0f172a; font-size: 13px; margin-right: 3px; }
+.station-item__actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.station-roll-btn { align-self: flex-start; }
+
+/* Page poste de vote (agent) */
+.station-page { max-width: none; width: 100%; margin: 0; padding: 0 clamp(12px, 2vw, 28px); }
+.station-login { max-width: 440px; margin: 40px auto; }
+.station-hero__eyebrow { margin: 0 0 6px; font-size: 12px; color: rgba(255,255,255,0.85); }
+.station-status__left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.station-status__pending { font-size: 12px; color: #92400e; }
+.station-status__pending strong { color: #0f172a; }
+.station-offline-toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: #475569; }
+.station-offline-toggle input { width: 16px; height: 16px; flex: none; accent-color: #0069d9; }
+.station-search { width: 100%; padding: 10px 12px; border: 1px solid #dbe3ec; border-radius: 9px; font-size: 13px; }
+.station-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: #eff6ff; color: #1e40af; font-size: 11px; }
+.station-results li button { margin-left: auto; }
