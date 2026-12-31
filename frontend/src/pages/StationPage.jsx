@@ -220,7 +220,10 @@ export default function StationPage() {
         ) : (
           <div className="kiosk__center">
             <p>Vous votez pour :</p>
-            <h1 style={{ fontSize: '2.4rem' }}>{choice ? `N° ${choice.number ?? ''} — ${choice.name}` : 'Vote blanc / nul'}</h1>
+            {choice && photoUrl(choice.photo) && (
+              <img className="kiosk__confirm-photo" src={photoUrl(choice.photo)} alt="" />
+            )}
+            <h1 className="kiosk__confirm-title">{choice ? `N° ${choice.number ?? ''} — ${choice.name}` : 'Vote blanc / nul'}</h1>
             <p><strong>Ce choix est définitif.</strong></p>
             {error && <Alert type="error">{error}</Alert>}
             <div className="btn-row" style={{ justifyContent: 'center', width: '100%' }}>

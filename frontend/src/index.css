@@ -1545,3 +1545,6 @@ button:disabled, .button:disabled {
 .station-search { width: 100%; padding: 10px 12px; border: 1px solid #dbe3ec; border-radius: 9px; font-size: 13px; }
 .station-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: #eff6ff; color: #1e40af; font-size: 11px; }
 .station-results li button { margin-left: auto; }
+
+.kiosk__confirm-photo { width: 150px; height: 150px; object-fit: cover; border-radius: 16px; border: 3px solid #c4c9d0; background: #fff; }
+.kiosk__confirm-title { font-size: clamp(1.6rem, 4vw, 2.4rem); margin: 0; overflow-wrap: anywhere; }
