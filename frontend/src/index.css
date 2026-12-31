@@ -1493,3 +1493,22 @@ button:disabled, .button:disabled {
 @media (max-width: 900px) { .results-kpis__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media print { .election-hero__actions, .results-toggle, .ves-toast { display: none !important; } }
 .reg-device-badge { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 5px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 10px; font-weight: 700; white-space: nowrap; }
+
+/* Afficher / masquer le mot de passe */
+.ves-password { position: relative; }
+.ves-password input { width: 100%; padding-right: 44px; }
+.ves-password__toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: 0;
+  padding: 6px 8px;
+  min-height: auto;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.75;
+}
+.ves-password__toggle:hover { opacity: 1; }

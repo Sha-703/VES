@@ -4,31 +4,49 @@ import logo from '../assets/logo-white.svg';
 import { API_HOST } from '../services/api';
 import { LoadingButton } from './Loading';
 
-export function FormField({ label, type = 'text', name, value, onChange, required = false, rows = null, ...props }) {
+export function FormField({ label, type = 'text', name, value, onChange, required = false, rows = null, helpText = '', ...props }) {
+  const [visible, setVisible] = React.useState(false);
+  const isPassword = type === 'password' && !rows;
+
   return (
     <div className="form-group">
       <label htmlFor={name}>{label}</label>
-      {rows ? (
-        <textarea
-          id={name}
-          name={name}
-          value={value}
-          onChange={onChange}
-          required={required}
-          rows={rows}
-          {...props}
-        />
-      ) : (
-        <input
-          id={name}
-          type={type}
-          name={name}
-          value={value}
-          onChange={onChange}
-          required={required}
-          {...props}
-        />
-      )}
+      <div className={isPassword ? 'ves-password' : undefined}>
+        {rows ? (
+          <textarea
+            id={name}
+            name={name}
+            value={value}
+            onChange={onChange}
+            required={required}
+            rows={rows}
+            {...props}
+          />
+        ) : (
+          <input
+            id={name}
+            type={isPassword ? (visible ? 'text' : 'password') : type}
+            name={name}
+            value={value}
+            onChange={onChange}
+            required={required}
+            {...props}
+          />
+        )}
+        {isPassword && (
+          <button
+            type="button"
+            className="ves-password__toggle"
+            onClick={() => setVisible((v) => !v)}
+            aria-label={visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+            aria-pressed={visible}
+            title={visible ? 'Masquer' : 'Afficher'}
+          >
+            {visible ? '🙈' : '👁'}
+          </button>
+        )}
+      </div>
+      {helpText && <small className="muted" style={{ display: 'block', marginTop: 4 }}>{helpText}</small>}
     </div>
   );
 }
