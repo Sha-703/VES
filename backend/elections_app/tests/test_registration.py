@@ -296,3 +296,22 @@ class EmailUniquenessTests(RegistrationBase):
         self.assertEqual(self.register({'identifier': 'E003', 'name': 'Alice', 'email': 'a@example.com'}).status_code, 201)
         second = self.register({'identifier': 'e003', 'name': 'Alice 2', 'email': 'b@example.com'})
         self.assertEqual(second.status_code, 409, second.content)
+
+
+class EmailAntiFraudTests(RegistrationBase):
+    def test_gmail_aliases_and_dots_count_as_same_email(self):
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        first = self.register({'identifier': 'G001', 'name': 'Alice', 'email': 'sha703@gmail.com'})
+        self.assertEqual(first.status_code, 201, first.content)
+        for alias in ['sha703+vote@gmail.com', 's.h.a.703@googlemail.com']:
+            res = self.register({'identifier': 'G002', 'name': 'Bob', 'email': alias})
+            self.assertEqual(res.status_code, 409, (alias, res.content))
+
+    def test_disposable_email_rejected(self):
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        for addr in ['test@mailinator.com', 'essai@yopmail.com', 'x@10minutemail.com']:
+            res = self.register({'identifier': 'D001', 'name': 'Bob', 'email': addr})
+            self.assertEqual(res.status_code, 400, (addr, res.content))
+            self.assertIn('jetable', res.json()['detail'].lower())

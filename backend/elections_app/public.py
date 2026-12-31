@@ -18,7 +18,7 @@ from elections_app.codes import (
 )
 from elections_app.models import Election, ElectionVoterEligibility, Voter
 from elections_app.registration import (
-    find_voter, get_value, login_keys, registration_window_state, same_value, set_value, validate_value,
+    find_voter, get_value, is_disposable_email, login_keys, norm_email, registration_window_state, same_value, set_value, validate_value,
 )
 from elections_app.utils import election_window_is_open, email_is_configured
 from elections_app.voter.views import _voter_account
@@ -117,15 +117,13 @@ def _send_verification_email(voter_id, election_id, token):
     threading.Thread(target=send, daemon=True).start()
 
 
-def _norm_email(value):
-    return str(value or '').strip().lower()
 
 
 def _submitted_emails(election, values):
     emails = set()
     for field in election.registration_fields:
         if field.get('type') == 'email' and values.get(field['key']):
-            emails.add(_norm_email(values[field['key']]))
+            emails.add(norm_email(values[field['key']]))
     return {e for e in emails if e}
 
 
@@ -138,11 +136,11 @@ def _email_already_registered(election, values):
     rows = ElectionVoterEligibility.objects.filter(election=election).exclude(status='rejected').select_related('voter')
     for row in rows:
         voter = row.voter
-        existing = {_norm_email(voter.email)} if voter.email else set()
+        existing = {norm_email(voter.email)} if voter.email else set()
         for key in email_fields:
             val = get_value(voter, key)
             if val:
-                existing.add(_norm_email(val))
+                existing.add(norm_email(val))
         if submitted & existing:
             return True
     return False
@@ -170,6 +168,9 @@ def public_register(request, slug):
         if field.get('required') and not value:
             return Response({'detail': f"« {field['label']} » est obligatoire.", 'field': field['key']}, status=status.HTTP_400_BAD_REQUEST)
         values[field['key']] = value
+    for field in election.registration_fields:
+        if field.get('type') == 'email' and values.get(field['key']) and is_disposable_email(values[field['key']]):
+            return Response({'detail': "Les adresses email temporaires ou jetables ne sont pas acceptées. Utilisez une adresse permanente."}, status=status.HTTP_400_BAD_REQUEST)
     key_value = values['identifier']
 
     # ---------------------------------------------------------------- mode hybride : on complète la liste importée

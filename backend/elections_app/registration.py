@@ -71,6 +71,34 @@ def norm(text):
     return re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9 ]+', ' ', _strip_accents(text).lower())).strip()
 
 
+GMAIL_DOMAINS = frozenset({'gmail.com', 'googlemail.com'})
+
+
+def norm_email(value):
+    """Canonise une adresse email pour l'unicité par élection.
+
+    - minuscules et espaces retirés ;
+    - alias « +tag » retirés pour tous les domaines ;
+    - points ignorés et googlemail.com unifié vers gmail.com (comportement de Gmail).
+    """
+    value = str(value or '').strip().lower()
+    if '@' not in value:
+        return value
+    local, domain = value.rsplit('@', 1)
+    local = local.split('+', 1)[0]
+    if domain in GMAIL_DOMAINS:
+        local = local.replace('.', '')
+        domain = 'gmail.com'
+    return f'{local}@{domain}'
+
+
+def is_disposable_email(value):
+    """Vrai si le domaine appartient à la liste des fournisseurs d'emails jetables."""
+    from elections_app.disposable_domains import DISPOSABLE_DOMAINS
+    domain = str(value or '').strip().lower().rsplit('@', 1)[-1]
+    return domain in DISPOSABLE_DOMAINS or any(domain.endswith('.' + d) for d in DISPOSABLE_DOMAINS)
+
+
 def same_value(key, ftype, a, b):
     """Comparaison tolérante : accents, majuscules, ordre des mots d'un nom, format d'un téléphone."""
     if ftype == 'phone':
