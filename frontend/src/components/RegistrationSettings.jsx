@@ -218,7 +218,8 @@ export default function RegistrationSettings({ election }) {
                     {rows.map((r) => (
                       <tr key={r.id}>
                         <td><input type="checkbox" aria-label={`Sélectionner ${r.identifier}`} checked={selected.includes(r.id)} onChange={(e) => setSelected((s) => (e.target.checked ? [...s, r.id] : s.filter((x) => x !== r.id)))} style={{ width: 20, height: 20 }} /></td>
-                        <td>{r.identifier}</td><td>{r.name}</td><td>{r.email || r.phone || '—'}</td>
+                        <td>{r.identifier}{r.device_signal && <span className="reg-device-badge" title={`${r.device_count || 2} inscription(s) depuis un même appareil`}>⚠ Même appareil</span>}</td>
+                        <td>{r.name}</td><td>{r.email || r.phone || '—'}</td>
                       </tr>
                     ))}
                   </tbody>

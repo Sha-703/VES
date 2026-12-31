@@ -106,10 +106,17 @@ class ElectionRegistrationMixin:
         if query:
             rows = rows.filter(voter__identifier__icontains=query) | rows.filter(voter__name__icontains=query)
         rows = rows.order_by('-registered_at', '-id')[:500]
+        device_counts = {}
+        if rows:
+            from django.db.models import Count
+            for row in ElectionVoterEligibility.objects.filter(election=election, device_hash__gt='').values('device_hash').annotate(n=Count('id')):
+                device_counts[row['device_hash']] = row['n']
         return Response({'results': [{
             'id': r.id, 'status': r.status, 'registered_at': r.registered_at,
             'identifier': r.voter.identifier, 'name': r.voter.name, 'email': r.voter.email,
             'phone': r.voter.phone, 'extra': r.voter.extra,
+            'device_signal': r.device_signal,
+            'device_count': device_counts.get(r.device_hash, 0) if r.device_hash else 0,
         } for r in rows], 'counts': _config(election)['counts']})
 
     @action(detail=True, methods=['post'])
@@ -123,7 +130,20 @@ class ElectionRegistrationMixin:
         if not isinstance(ids, list) or not ids:
             return Response({'detail': 'Aucune inscription sélectionnée.'}, status=status.HTTP_400_BAD_REQUEST)
         new_status = 'approved' if decision == 'approve' else 'rejected'
+        to_approve = list(ElectionVoterEligibility.objects.filter(
+            election=election, source='link', id__in=ids, device_signal=True
+        ).exclude(status='approved')) if decision == 'approve' else []
         updated = ElectionVoterEligibility.objects.filter(election=election, source='link', id__in=ids).exclude(status=new_status).update(status=new_status)
+        # Envoie le code d'accès aux inscriptions signalées que l'organisateur vient d'accepter
+        if to_approve:
+            from elections_app.codes import generate_code, hash_code
+            from elections_app.public import _send_registration_email
+            for row in to_approve:
+                code = generate_code()
+                row.access_code_hash = hash_code(row.voter_id, code)
+                row.save(update_fields=['access_code_hash'])
+                if row.voter.email:
+                    _send_registration_email(row.voter_id, election.id, code)
         AuditLog.objects.create(action='registrations_decided', actor=request.user.username,
                                 detail={'election_id': election.id, 'decision': new_status, 'count': updated})
         return Response({'updated': updated, 'counts': _config(election)['counts']})

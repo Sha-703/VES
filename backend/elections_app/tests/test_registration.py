@@ -45,8 +45,11 @@ class RegistrationBase(BaseVotingTestCase):
         self.client.credentials()
         return res
 
-    def register(self, fields):
-        return self.client.post(f'/api/e/{self.slug}/register/', {'fields': fields}, format='json')
+    def register(self, fields, device_id=None):
+        body = {'fields': fields}
+        if device_id is not None:
+            body['device_id'] = device_id
+        return self.client.post(f'/api/e/{self.slug}/register/', body, format='json')
 
     def login(self, fields, code=None):
         body = {'fields': fields}
@@ -315,3 +318,27 @@ class EmailAntiFraudTests(RegistrationBase):
             res = self.register({'identifier': 'D001', 'name': 'Bob', 'email': addr})
             self.assertEqual(res.status_code, 400, (addr, res.content))
             self.assertIn('jetable', res.json()['detail'].lower())
+
+
+class DeviceSignalTests(RegistrationBase):
+    def test_same_device_second_registration_is_flagged_pending(self):
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        first = self.register({'identifier': 'DV001', 'name': 'Alice', 'email': 'alice@example.com'}, device_id='device-abc-12345678')
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(first.json()['status'], 'approved')
+        second = self.register({'identifier': 'DV002', 'name': 'Bob', 'email': 'bob@example.com'}, device_id='device-abc-12345678')
+        self.assertEqual(second.status_code, 201, second.content)
+        self.assertEqual(second.json()['status'], 'pending')
+        self.assertIsNone(second.json()['access_code'])
+        from elections_app.models import AuditLog, ElectionVoterEligibility  # noqa: F401
+        self.assertTrue(ElectionVoterEligibility.objects.filter(election=self.election, device_signal=True).exists())
+        self.assertTrue(AuditLog.objects.filter(action='multi_registration_signal').exists())
+
+    def test_different_device_stays_approved(self):
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        self.register({'identifier': 'DV003', 'name': 'Alice', 'email': 'a@example.com'}, device_id='device-aaa-12345678')
+        res = self.register({'identifier': 'DV004', 'name': 'Bob', 'email': 'b@example.com'}, device_id='device-bbb-12345678')
+        self.assertEqual(res.status_code, 201)
+        self.assertEqual(res.json()['status'], 'approved')

@@ -13,10 +13,11 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 
 from elections_app.auth import issue_token
+from elections_app.codes import _hmac
 from elections_app.codes import (
     generate_code, hash_code, hash_matches, lock_remaining_minutes, register_failed_login, reset_failed_logins,
 )
-from elections_app.models import Election, ElectionVoterEligibility, Voter
+from elections_app.models import AuditLog, Election, ElectionVoterEligibility, Voter
 from elections_app.registration import (
     find_voter, get_value, is_disposable_email, login_keys, norm_email, registration_window_state, same_value, set_value, validate_value,
 )
@@ -194,12 +195,25 @@ def public_register(request, slug):
     if voter is not None and not voter.eligible:
         return Response({'detail': "Cette inscription n'est pas possible. Contactez l'organisateur."}, status=status.HTTP_403_FORBIDDEN)
     code = generate_code()
+    raw_device = str(request.data.get('device_id') or '').strip()
+    device_hash = _hmac(f'device:{election.id}:{raw_device}')[:64] if 8 <= len(raw_device) <= 128 else ''
+    device_signal = False
     try:
         with transaction.atomic():
             # Sérialise les inscriptions concurrentes d'une même élection (PostgreSQL)
             list(ElectionVoterEligibility.objects.filter(election=election).select_for_update())
             if _email_already_registered(election, values):
                 return Response({'detail': 'Cette adresse email est déjà inscrite à ce vote. Une seule inscription par adresse email est autorisée.'}, status=status.HTTP_409_CONFLICT)
+            if device_hash:
+                same_device = ElectionVoterEligibility.objects.filter(
+                    election=election, device_hash=device_hash
+                ).exclude(status='rejected').count()
+                if same_device:
+                    device_signal = True
+                    AuditLog.objects.create(
+                        action='multi_registration_signal', actor='system',
+                        detail={'election_id': election.id, 'same_device_count': same_device},
+                    )
             if voter is None:
                 voter = Voter(institution=election.institution, election=election, identifier=key_value)
             for field in election.registration_fields:
@@ -215,10 +229,12 @@ def public_register(request, slug):
             token = secrets.token_urlsafe(32) if verify_by_email else ''
             eligibility = ElectionVoterEligibility.objects.create(
                 election=election, voter=voter, source='link', registered_at=timezone.now(),
-                status='pending' if verify_by_email else ('approved' if approved else 'pending'),
+                status='pending' if (verify_by_email or device_signal or not approved) else 'approved',
                 access_code_hash=hash_code(voter.id, code),
                 email_verified=not verify_by_email,
                 email_verification_token=token,
+                device_hash=device_hash,
+                device_signal=device_signal,
             )
     except IntegrityError:
         return Response({'detail': 'Vous êtes déjà inscrit(e) à ce vote.'}, status=status.HTTP_409_CONFLICT)
@@ -230,13 +246,18 @@ def public_register(request, slug):
             'message': 'Un email de confirmation a été envoyé à votre adresse. Votre code d’accès vous sera envoyé après validation.',
         }, status=status.HTTP_201_CREATED)
 
-    if voter.email:
+    final_status = 'pending' if (device_signal or not approved) else 'approved'
+    if voter.email and final_status == 'approved':
         _send_registration_email(voter.id, election.id, code)
+    message = ("Inscription enregistrée : un autre compte a déjà été créé depuis cet appareil pour ce vote, "
+               "elle est en attente de vérification par l'organisateur." if device_signal else
+               ('Inscription confirmée.' if approved else "Inscription reçue : elle doit être validée par l'organisateur."))
+    if not device_signal:
+        message += ' Notez votre code d’accès personnel : il ne sera plus affiché.'
     return Response({
-        'status': 'approved' if approved else 'pending',
-        'access_code': code,
-        'message': ('Inscription confirmée.' if approved else "Inscription reçue : elle doit être validée par l'organisateur.")
-                   + ' Notez votre code d’accès personnel : il ne sera plus affiché.',
+        'status': final_status,
+        'access_code': None if device_signal else code,
+        'message': message,
     }, status=status.HTTP_201_CREATED)
 
 
@@ -263,11 +284,12 @@ def public_verify_registration(request, slug):
         eligibility.email_verified = True
         code = generate_code()
         eligibility.access_code_hash = hash_code(eligibility.voter_id, code)
-        if election.registration_auto_approve and eligibility.status == 'pending':
+        if election.registration_auto_approve and not eligibility.device_signal and eligibility.status == 'pending':
             eligibility.status = 'approved'
         eligibility.save(update_fields=['email_verification_token', 'email_verified', 'access_code_hash', 'status'])
 
-    _send_registration_email(eligibility.voter_id, election.id, code)
+    if eligibility.status == 'approved':
+        _send_registration_email(eligibility.voter_id, election.id, code)
     return Response({
         'status': eligibility.status,
         'message': ("Adresse email confirmée. Votre code d'accès vient de vous être envoyé par email."

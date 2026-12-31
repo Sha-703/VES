@@ -362,6 +362,10 @@ class ElectionVoterEligibility(models.Model):
     # Vérification de l'adresse email lors d'une inscription par lien (si SMTP configuré)
     email_verified = models.BooleanField(default=False)
     email_verification_token = models.CharField(max_length=64, blank=True, default='')
+    # Frein opportuniste : empreinte HMAC d'un jeton aléatoire stocké dans le navigateur,
+    # sans lien avec le bulletin. Un appareil réutilisé marque l'inscription « en attente ».
+    device_hash = models.CharField(max_length=64, blank=True, default='')
+    device_signal = models.BooleanField(default=False)
 
     class Meta:
         unique_together = ('election', 'voter')  # Une entrée par (élection, votant)

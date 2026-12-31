@@ -422,7 +422,7 @@ export const downloadEmargement = (id, params) => api.get(`/elections/${id}/emar
 // Lien public d'un vote : informations, inscription, connexion
 // ---------------------------------------------------------------------------
 export const getPublicElection = (slug) => api.get(`/e/${slug}/`);
-export const publicRegister = (slug, fields) => api.post(`/e/${slug}/register/`, { fields });
+export const publicRegister = (slug, fields, device_id = null) => api.post(`/e/${slug}/register/`, { fields, device_id });
 export const publicVerifyRegistration = (slug, token) => api.get(`/e/${slug}/verify-email/`, { params: { token } });
 export const publicLogin = (slug, fields, access_code = null) => api.post(`/e/${slug}/login/`, { fields, access_code });
 

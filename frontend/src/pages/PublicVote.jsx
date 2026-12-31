@@ -88,7 +88,15 @@ export function PublicRegisterPage() {
     e.preventDefault();
     setError(''); setLoading(true);
     try {
-      const res = await publicRegister(slug, values);
+      // Jeton anonyme par élection : simple frein contre les inscriptions multiples
+      // successives depuis le même appareil (aucune donnée matérielle, jamais liée au bulletin).
+      const key = `ves_device_${slug}`;
+      let deviceId = localStorage.getItem(key);
+      if (!deviceId) {
+        deviceId = crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem(key, deviceId);
+      }
+      const res = await publicRegister(slug, values, deviceId);
       setDone(res.data);
     } catch (err) { setError(await errorDetail(err, "Inscription impossible.")); }
     finally { setLoading(false); }
@@ -98,7 +106,7 @@ export function PublicRegisterPage() {
     return (
       <div style={{ maxWidth: 560, margin: '0 auto' }}>
         <Header info={info} />
-        <Alert type="success"><strong>{done.message}</strong></Alert>
+        <Alert type={done.status === 'pending' ? 'info' : 'success'}><strong>{done.message}</strong></Alert>
         {done.access_code && (
           <div className="card receipt">
             <div className="receipt__ref">
