@@ -1,23 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AuthLayout from '../components/AuthLayout';
 
 export default function Home() {
   const navigate = useNavigate();
   // L'espace institution est masqué par défaut :
-  //  - ordinateur : Ctrl + Espace l'affiche ou le masque, Échap le masque ;
-  //  - téléphone / tablette : 5 appuis rapides (en 2 s) sur le titre « VES ».
+  // Ctrl + Espace l'affiche ou le masque, Échap le masque.
   const [showInstitution, setShowInstitution] = useState(false);
-  const tapsRef = useRef([]);
-
-  const onTitleTap = () => {
-    const now = Date.now();
-    tapsRef.current = [...tapsRef.current.filter((t) => now - t < 2000), now];
-    if (tapsRef.current.length >= 5) {
-      tapsRef.current = [];
-      setShowInstitution((v) => !v);
-    }
-  };
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -33,7 +22,7 @@ export default function Home() {
   }, []);
 
   return (
-    <AuthLayout onTitleTap={onTitleTap}>
+    <AuthLayout>
       {showInstitution ? (
         <div className="card auth-card" role="region" aria-label="Espace institution">
           <h2>Pour les Institutions</h2>

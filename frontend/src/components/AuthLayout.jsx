@@ -7,18 +7,13 @@ import logo from '../assets/logo-white.svg';
  *  - à droite, le formulaire ou la carte d'entrée.
  * Le contenu est dimensionné sur la fenêtre : aucun défilement vertical.
  */
-export default function AuthLayout({ children, onTitleTap }) {
+export default function AuthLayout({ children }) {
   return (
     <div className="auth-screen">
       <aside className="auth-aside">
         <div className="auth-brand">
           <img src={logo} alt="VES" className="auth-brand-logo" />
-          <h1
-            onClick={onTitleTap}
-            style={onTitleTap ? { cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' } : undefined}
-          >
-            VES — Vote Électronique Sûr
-          </h1>
+          <h1>VES — Vote Électronique Sûr</h1>
           <p>Plateforme moderne pour organiser et gérer des élections en ligne</p>
         </div>
       </aside>
