@@ -71,7 +71,7 @@ export default function BureauPage() {
         {error && <Alert type="error">{error}</Alert>}
         <div className="form-group"><label htmlFor="bureau-key">Clé de saisie</label>
           <input id="bureau-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required /></div>
-        <LoadingButton className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Continuer</LoadingButton>
+        <LoadingButton type="submit" className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Continuer</LoadingButton>
       </form>
     );
   }

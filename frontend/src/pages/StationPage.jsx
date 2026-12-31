@@ -178,7 +178,7 @@ export default function StationPage() {
           <label htmlFor="station-key">Clé du poste</label>
           <input id="station-key" value={key} onChange={(e) => setKey(e.target.value)} placeholder="XXXX-XXXX-XX" autoComplete="off" autoCapitalize="characters" spellCheck={false} required />
         </div>
-        <LoadingButton className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Ouvrir le poste</LoadingButton>
+        <LoadingButton type="submit" className="btn-primary btn-block" loading={busy} loadingText="Connexion…">Ouvrir le poste</LoadingButton>
         {hasPending && <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{pending.checkins} vote(s) enregistré(s) hors ligne attendent d'être envoyés : connectez-vous pour les synchroniser.</p>}
         {!online && <p className="muted" style={{ fontSize: 13 }}>Pas de connexion : la clé ne peut pas être vérifiée.</p>}
       </form>
