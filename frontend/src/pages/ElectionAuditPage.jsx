@@ -4,7 +4,7 @@ import { Alert } from '../components/FormComponents';
 import { LoadingButton, LoadingBlock } from '../components/Loading';
 import {
   downloadElectionAuditCsv, downloadProcesVerbal, errorDetail,
-  getElectionAudit, getElectionIntegrity, saveBlob,
+  getElectionAudit, getElectionIntegrity, getElections, saveBlob,
 } from '../services/api';
 
 const detailText = (d) => {
@@ -22,6 +22,7 @@ export default function ElectionAuditPage() {
   const { electionId } = useParams();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [elections, setElections] = useState([]);
   const [digest, setDigest] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,13 @@ export default function ElectionAuditPage() {
     try { setData((await getElectionAudit(electionId)).data); } catch (e) { setError(await errorDetail(e)); }
   }, [electionId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    setData(null);
+    setDigest('');
+    setPage(1);
+    load();
+    getElections().then((r) => setElections(r.data || [])).catch(() => {});
+  }, [load]);
 
   const run = async (fn) => { setBusy(true); setError(''); try { await fn(); } catch (e) { setError(await errorDetail(e)); } finally { setBusy(false); } };
   const pv = () => run(async () => saveBlob((await downloadProcesVerbal(electionId)).data, `proces-verbal-election-${electionId}.pdf`));
@@ -44,13 +51,24 @@ export default function ElectionAuditPage() {
     <div className="container manage-page">
       <header className="election-hero">
         <div className="election-hero__row">
-          <button onClick={() => navigate(`/institution/election/${electionId}`)} className="election-hero__back">← Retour</button>
+          <button onClick={() => navigate('/institution/journal')} className="election-hero__back">← Toutes les élections</button>
           <div className="election-hero__group">
             <h1 className="election-hero__title">Journal d'audit</h1>
             <div className="election-hero__meta">
               {data && <span className="election-hero__stat"><span>Votes</span><strong>{data.votes_recorded}</strong></span>}
             </div>
           </div>
+        </div>
+        <div className="candidates-election-switch">
+          <label htmlFor="journal-election-select">Changer d'élection</label>
+          <select
+            id="journal-election-select"
+            className="dash-select"
+            value={electionId}
+            onChange={(e) => navigate(`/institution/election/${e.target.value}/journal`)}
+          >
+            {elections.map((el) => <option key={el.id} value={el.id}>{el.title}</option>)}
+          </select>
         </div>
         <p className="election-hero__desc">Traçabilité des opérations · le journal n'enregistre jamais le choix des électeurs.</p>
         <div className="election-hero__actions">

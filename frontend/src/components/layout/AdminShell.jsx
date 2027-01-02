@@ -9,6 +9,10 @@ export const useAdminSearch = () => useContext(AdminContext);
 
 const PAGE_TITLES = {
   '/institution/dashboard': ['Tableau de bord', "Voici l'état d'avancement de vos élections"],
+  '/institution/candidates': ['Candidats', 'Liste des candidats par élection'],
+  '/institution/results': ['Résultats', 'Participation et dépouillement par élection'],
+  '/institution/voters': ['Liste des électeurs', 'Électeurs par élection'],
+  '/institution/journal': ['Journal & PV', 'Traçabilité et procès-verbaux par élection'],
   '/institution/election/new': ['Nouvelle élection', 'Créer un scrutin pour votre institution'],
   '/institution/imports': ['Historique des imports', 'Fichiers d’électeurs importés'],
   '/institution/settings': ['Paramètres', 'Liens de vote, sécurité et valeurs par défaut'],

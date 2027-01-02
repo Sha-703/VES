@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElection, addCandidate, updateCandidate, deleteCandidate, errorDetail } from '../services/api';
+import { getElection, getElections, addCandidate, updateCandidate, deleteCandidate, errorDetail } from '../services/api';
 import { CandidateCard, CandidateForm, Alert, Modal, Pagination } from '../components/FormComponents';
 import { LoadingBlock } from '../components/Loading';
 
@@ -8,6 +8,7 @@ export default function ManageCandidates() {
   const { electionId } = useParams();
   const navigate = useNavigate();
   const [election, setElection] = useState(null);
+  const [elections, setElections] = useState([]);
   const [error, setError] = useState('');
   const [editingCandidate, setEditingCandidate] = useState(null);
   const [filters, setFilters] = useState({});
@@ -20,9 +21,13 @@ export default function ManageCandidates() {
 
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (!token) return navigate('/');
+    if (!token) return navigate('/institution/login');
+    setElection(null);
+    setEditingCandidate(null);
+    setError('');
     loadElection();
-  }, []);
+    getElections().then((r) => setElections(r.data || [])).catch(() => {});
+  }, [electionId, navigate]);
 
   const loadElection = async () => {
     try {
@@ -128,13 +133,24 @@ export default function ManageCandidates() {
     <div className="container manage-page">
       <header className="election-hero">
         <div className="election-hero__row">
-          <button onClick={() => navigate(`/institution/election/${electionId}`)} className="election-hero__back">← Retour</button>
+          <button onClick={() => navigate('/institution/candidates')} className="election-hero__back">← Toutes les élections</button>
           <div className="election-hero__group">
             <h1 className="election-hero__title">Candidats — {election.title}</h1>
             <div className="election-hero__stats">
               <div className="election-hero__stat"><span>Candidats</span><strong>{electionCandidates.length}</strong></div>
             </div>
           </div>
+        </div>
+        <div className="candidates-election-switch">
+          <label htmlFor="candidates-election-select">Changer d'élection</label>
+          <select
+            id="candidates-election-select"
+            className="dash-select"
+            value={electionId}
+            onChange={(e) => navigate(`/institution/election/${e.target.value}/candidates`)}
+          >
+            {elections.map((el) => <option key={el.id} value={el.id}>{el.title}</option>)}
+          </select>
         </div>
         {election.description && <p className="election-hero__desc">{election.description}</p>}
       </header>

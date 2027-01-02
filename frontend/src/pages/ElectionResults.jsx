@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getElectionResults, getElectionTimeline, advanceToRound2, downloadProcesVerbal, saveBlob, errorDetail } from '../services/api';
+import { getElectionResults, getElectionTimeline, getElections, advanceToRound2, downloadProcesVerbal, saveBlob, errorDetail } from '../services/api';
 import { Bar } from 'react-chartjs-2';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Modal, Alert } from '../components/FormComponents';
@@ -12,6 +12,7 @@ export default function ElectionResults() {
   const { electionId } = useParams();
   const navigate = useNavigate();
   const [results, setResults] = useState([]);
+  const [elections, setElections] = useState([]);
   const [meta, setMeta] = useState({ total_votes: 0, participation_rate: 0, election_title: '' });
   const [electionStatus, setElectionStatus] = useState(null);
   const [qualifiedCandidates, setQualifiedCandidates] = useState([]);
@@ -44,6 +45,7 @@ export default function ElectionResults() {
     }, 10000);
     const onVisible = () => { if (mounted && !document.hidden) loadResults(false); };
     document.addEventListener('visibilitychange', onVisible);
+    getElections().then((r) => { if (mounted) setElections(r.data || []); }).catch(() => {});
     return () => {
       mounted = false;
       clearInterval(iv);
@@ -273,7 +275,7 @@ export default function ElectionResults() {
     <div className="container results-page">
       <header className="election-hero">
         <div className="election-hero__row">
-          <button onClick={() => navigate(-1)} className="election-hero__back">← Retour</button>
+          <button onClick={() => navigate('/institution/results')} className="election-hero__back">← Toutes les élections</button>
           <div className="election-hero__group">
             <h1 className="election-hero__title">{meta.election_title || 'Résultats de l\'élection'}</h1>
             <div className="election-hero__meta">
@@ -281,6 +283,17 @@ export default function ElectionResults() {
               <span className="election-hero__stat"><span>Participation</span><strong>{meta.participation_rate}%</strong></span>
             </div>
           </div>
+        </div>
+        <div className="candidates-election-switch">
+          <label htmlFor="results-election-select">Changer d'élection</label>
+          <select
+            id="results-election-select"
+            className="dash-select"
+            value={electionId}
+            onChange={(e) => navigate(`/institution/election/${e.target.value}/results`)}
+          >
+            {elections.map((el) => <option key={el.id} value={el.id}>{el.title}</option>)}
+          </select>
         </div>
         <p className="election-hero__desc">
           {meta.current_round > 1 ? 'Résultats par tour de l’élection' : 'Résultats consolidés de l’élection'}

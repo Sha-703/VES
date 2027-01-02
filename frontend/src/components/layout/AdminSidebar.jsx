@@ -5,10 +5,10 @@ import logo from '../../assets/logo-white.svg';
 const ITEMS = [
   { key: 'dashboard', label: 'Tableau de bord', icon: '▦', path: '/institution/dashboard' },
   { key: 'elections', label: 'Gérer les élections', icon: '🗳️', anchor: 'admin-elections-table', badge: true },
-  { key: 'candidates', label: 'Candidats', icon: '🧾', dynamic: 'candidates' },
-  { key: 'results', label: 'Résultats', icon: '📊', dynamic: 'results' },
-  { key: 'journal', label: 'Journal & PV', icon: '📜', dynamic: 'journal' },
-  { key: 'voterlist', label: 'Liste des électeurs', icon: '👥', dynamic: 'voters' },
+  { key: 'candidates', label: 'Candidats', icon: '🧾', path: '/institution/candidates' },
+  { key: 'results', label: 'Résultats', icon: '📊', path: '/institution/results' },
+  { key: 'journal', label: 'Journal & PV', icon: '📜', path: '/institution/journal' },
+  { key: 'voterlist', label: 'Liste des électeurs', icon: '👥', path: '/institution/voters' },
   { key: 'imports', label: 'Imports', icon: '📥', path: '/institution/imports' },
   { key: 'settings', label: 'Paramètres', icon: '⚙️', path: '/institution/settings' },
 ];

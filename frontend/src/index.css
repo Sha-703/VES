@@ -2088,7 +2088,6 @@ button:disabled, .button:disabled {
   100% { box-shadow: 0 0 0 0 rgba(11,79,224,0), 0 2px 10px rgba(15,23,42,0.04); border-color: #E5EAF3; }
 }
 .admin-highlight { animation: admin-highlight-pulse 3s ease-out !important; border-color: #0B4FE0 !important; }
-[data-theme="dark"] .admin-highlight { animation: admin-highlight-pulse 3s ease-out !important; border-color: #7DB0FF !important; }
 
 /* Footer statique en bas des pages d'administration */
 .admin-shell__main { display: flex; flex-direction: column; }
@@ -2277,3 +2276,73 @@ button, .button {
 
 /* Actions de gestion des codes dans Paramètres */
 .settings-code-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* Surbrillance blanche visible en mode nuit + décalage sous la topbar
+   NB : [data-theme="dark"] .admin-card impose background/border/box-shadow en !important,
+   donc la version sombre doit les redéfinir en !important avec la même spécificité (et après). */
+@keyframes admin-highlight-glow-fade {
+  0%   { opacity: 1; }
+  70%  { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+[data-theme="dark"] .admin-highlight {
+  position: relative;
+  background: #1B2B47 !important;
+  border-color: #FFFFFF !important;
+  box-shadow: 0 0 0 6px rgba(255,255,255,0.26), 0 0 38px 4px rgba(255,255,255,0.45) !important;
+  animation: none !important;
+}
+[data-theme="dark"] .admin-highlight::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 44px 12px rgba(255,255,255,0.3);
+  animation: admin-highlight-glow-fade 3s ease-out forwards;
+}
+#admin-elections-table { scroll-margin-top: 76px; }
+
+/* Sélecteur d'élection dans la page Candidats */
+.candidates-election-switch { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.candidates-election-switch label { font-size: 12px; font-weight: 700; color: #475569; }
+.candidates-election-switch select { min-width: 240px; max-width: 100%; }
+[data-theme="dark"] .candidates-election-switch label { color: #94A3B8; }
+
+/* ===== Refonte des cartes de synthèse (Résultats par élection) ===== */
+.overview-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.overview-card-head__text { min-width: 0; }
+.overview-card-head__title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.overview-badge { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #EAF1FF; color: #0B4FE0; border: 1px solid #CFDFFF; }
+.overview-badge--first_round_elected, .overview-badge--second_round_result, .overview-badge--elected { background: #DCFCE7; color: #15803D; border-color: #BBF7D0; }
+.overview-badge--second_round_required, .overview-badge--tie { background: #FEF3C7; color: #B45309; border-color: #FDE68A; }
+.overview-badge--no_votes { background: #F1F5F9; color: #475569; border-color: #E2E8F0; }
+
+.overview-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.overview-kpi { display: flex; align-items: center; gap: 11px; padding: 12px 14px; border-radius: 12px; border: 1px solid #E5EAF3; background: #F8FAFF; min-width: 0; }
+.overview-kpi__icon { width: 36px; height: 36px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: #EAF1FF; }
+.overview-kpi > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.overview-kpi__label { font-size: 11px; font-weight: 700; color: #64748B; }
+.overview-kpi__value { font-size: 20px; font-weight: 800; color: #0F1B3D; line-height: 1.2; }
+.overview-kpi__value--name { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.overview-kpi--blue { border-left: 3px solid #0B4FE0; }
+.overview-kpi--green { border-left: 3px solid #16A34A; }
+.overview-kpi--green .overview-kpi__icon { background: #DCFCE7; }
+.overview-kpi--violet { border-left: 3px solid #7C3AED; }
+.overview-kpi--violet .overview-kpi__icon { background: #EDE9FE; }
+.overview-kpi--gold { border-left: 3px solid #D97706; }
+.overview-kpi--gold .overview-kpi__icon { background: #FEF3C7; }
+@media (max-width: 900px) { .overview-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .overview-kpis { grid-template-columns: 1fr; } }
+
+[data-theme="dark"] .overview-kpi { background: #17253C; border-color: #243754; }
+[data-theme="dark"] .overview-kpi__value { color: #F1F5F9; }
+[data-theme="dark"] .overview-kpi__label { color: #94A3B8; }
+[data-theme="dark"] .overview-kpi__icon { background: #1D335C; }
+[data-theme="dark"] .overview-kpi--green .overview-kpi__icon { background: #14352A; }
+[data-theme="dark"] .overview-kpi--violet .overview-kpi__icon { background: #2B1F4D; }
+[data-theme="dark"] .overview-kpi--gold .overview-kpi__icon { background: #3A2B12; }
+[data-theme="dark"] .overview-badge { background: #1D335C; color: #93C5FD; border-color: #2A4C8A; }
+[data-theme="dark"] .overview-badge--first_round_elected, [data-theme="dark"] .overview-badge--second_round_result, [data-theme="dark"] .overview-badge--elected { background: #14352A; color: #86EFAC; border-color: #1E5B40; }
+[data-theme="dark"] .overview-badge--second_round_required, [data-theme="dark"] .overview-badge--tie { background: #3A2B12; color: #FCD34D; border-color: #6B4E1A; }
+[data-theme="dark"] .overview-badge--no_votes { background: #1E293B; color: #94A3B8; border-color: #334155; }

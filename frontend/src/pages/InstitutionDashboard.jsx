@@ -78,10 +78,13 @@ export default function InstitutionDashboard() {
       const el = document.getElementById(id);
       if (!el) return;
       sessionStorage.removeItem('ves_scroll_target');
-      // Défilement immédiat du panneau scrollable (pas de smooth qui laisse l'impression d'être en haut)
+      // Défilement immédiat du panneau scrollable, en décalant sous la topbar fixe
+      // pour que le titre de la carte ne soit jamais masqué.
       const container = document.querySelector('.admin-shell__main');
+      const topbar = document.querySelector('.admin-topbar');
+      const offset = (topbar?.getBoundingClientRect().height || 60) + 16;
       if (container) {
-        const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 16;
+        const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - offset;
         container.scrollTop = Math.max(0, top);
       } else {
         el.scrollIntoView({ behavior: 'auto', block: 'start' });

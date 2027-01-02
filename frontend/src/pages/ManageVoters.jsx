@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  getElection, getVoters, createVoter, updateVoter, deleteVoter,
+  getElection, getElections, getVoters, createVoter, updateVoter, deleteVoter,
   saveBlob, errorDetail,
 } from '../services/api';
 import { Alert, Modal } from '../components/FormComponents';
@@ -15,6 +15,7 @@ export default function ManageVoters() {
   const { electionId } = useParams();
   const navigate = useNavigate();
   const [election, setElection] = useState(null);
+  const [elections, setElections] = useState([]);
   const [voters, setVoters] = useState([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -35,7 +36,11 @@ export default function ManageVoters() {
     finally { setLoading(false); }
   };
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [electionId]);
+  useEffect(() => {
+    load();
+    getElections().then((r) => setElections(r.data || [])).catch(() => {});
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [electionId]);
 
   const filtered = useMemo(() => voters.filter((v) => {
     const q = search.trim().toLowerCase();
@@ -95,11 +100,22 @@ export default function ManageVoters() {
     <div className="container manage-page">
       <header className="election-hero">
         <div className="election-hero__row">
-          <button type="button" className="election-hero__back" onClick={() => navigate(`/institution/election/${electionId}`)}>← Retour à l'élection</button>
+          <button type="button" className="election-hero__back" onClick={() => navigate('/institution/voters')}>← Toutes les élections</button>
           <div className="election-hero__group">
             <h1 className="election-hero__title">Électeurs — {election?.title || ''}</h1>
             <div className="election-hero__meta"><span className="election-hero__stat"><span>Inscrits</span><strong>{voters.length}</strong></span></div>
           </div>
+        </div>
+        <div className="candidates-election-switch">
+          <label htmlFor="voters-election-select">Changer d'élection</label>
+          <select
+            id="voters-election-select"
+            className="dash-select"
+            value={electionId}
+            onChange={(e) => { setPage(1); setSearch(''); navigate(`/institution/election/${e.target.value}/voters`); }}
+          >
+            {elections.map((el) => <option key={el.id} value={el.id}>{el.title}</option>)}
+          </select>
         </div>
       </header>
 

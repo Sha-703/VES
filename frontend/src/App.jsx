@@ -17,6 +17,10 @@ const InstitutionRegister = lazy(() => import('./pages/InstitutionRegister'))
 const InstitutionDashboard = lazy(() => import('./pages/InstitutionDashboard'))
 const Contact = lazy(() => import('./pages/Contact'))
 const ManageElection = lazy(() => import('./pages/ManageElection'))
+const AllCandidates = lazy(() => import('./pages/AllCandidates'))
+const AllResults = lazy(() => import('./pages/AllResults'))
+const AllVoters = lazy(() => import('./pages/AllVoters'))
+const AllJournals = lazy(() => import('./pages/AllJournals'))
 const ManageCandidates = lazy(() => import('./pages/ManageCandidates'))
 const ManageVoters = lazy(() => import('./pages/ManageVoters'))
 const ElectionResults = lazy(() => import('./pages/ElectionResults'))
@@ -63,6 +67,10 @@ function AppRoutes() {
       <Route path="/institution/imports" element={<ImportHistory />} />
       <Route path="/institution/settings" element={<InstitutionSettings />} />
       <Route path="/institution/election/new" element={<CreateElection />} />
+      <Route path="/institution/candidates" element={<AllCandidates />} />
+      <Route path="/institution/results" element={<AllResults />} />
+      <Route path="/institution/voters" element={<AllVoters />} />
+      <Route path="/institution/journal" element={<AllJournals />} />
       <Route path="/institution/election/:electionId" element={<ManageElection />} />
       <Route path="/institution/election/:electionId/candidates" element={<ManageCandidates />} />
       <Route path="/institution/election/:electionId/voters" element={<ManageVoters />} />
