@@ -362,3 +362,8 @@ class VoterElectionScopeTests(RegistrationBase):
         self.assertEqual(r2.status_code, 200)
         self.assertEqual([v['identifier'] for v in r1.data], ['SCOPE1'])
         self.assertEqual(list(r2.data), [])
+
+        # Le tableau du dashboard doit afficher un nombre d'électeurs propre à chaque élection
+        from elections_app.institution.serializers import ElectionSerializer
+        self.assertEqual(ElectionSerializer(self.election).data['eligible_voters'], 1)
+        self.assertEqual(ElectionSerializer(other).data['eligible_voters'], 0)

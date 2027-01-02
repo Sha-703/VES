@@ -149,7 +149,7 @@ export default function InstitutionDashboard() {
     labels: elections.map((e) => (e.title.length > 20 ? e.title.slice(0, 19) + '…' : e.title)),
     datasets: [
       { label: 'Ont voté', data: elections.map((e) => e.voted_voters_count || 0), backgroundColor: '#0B4FE0', borderRadius: 6, barThickness: 26 },
-      ...(eligible ? [{ label: 'Pas encore voté', data: elections.map((e) => Math.max(eligible - (e.voted_voters_count || 0), 0)), backgroundColor: '#E2E8F0', borderRadius: 6, barThickness: 26 }] : []),
+      { label: 'Pas encore voté', data: elections.map((e) => Math.max((e.eligible_voters || 0) - (e.voted_voters_count || 0), 0)), backgroundColor: '#E2E8F0', borderRadius: 6, barThickness: 26 },
     ],
   };
   const barOptions = {
@@ -245,7 +245,7 @@ export default function InstitutionDashboard() {
                     <tr key={e.id}>
                       <td><strong>{e.title}</strong></td>
                       <td>{e.scrutin_type === 'majoritaire_2tours' ? '2 tours' : '1 tour'}</td>
-                      <td>{eligible.toLocaleString('fr-FR')}</td>
+                      <td>{(e.eligible_voters ?? 0).toLocaleString('fr-FR')}</td>
                       <td>{(e.voted_voters_count || 0).toLocaleString('fr-FR')}</td>
                       <td>{e.end ? new Date(e.end).toLocaleDateString('fr-FR') : '—'}</td>
                       <td><span className={`admin-badge ${STATUS[electionState(e)].cls}`}>{STATUS[electionState(e)].label}</span></td>
@@ -266,7 +266,8 @@ export default function InstitutionDashboard() {
                 {filtered.length === 0 ? <p className="admin-empty">Aucune élection à afficher.</p> : filtered.map((e) => {
                   const st = electionState(e);
                   const voted = e.voted_voters_count || 0;
-                  const pct = eligible ? Math.min(100, Math.round((voted / eligible) * 100)) : 0;
+                  const elecEligible = e.eligible_voters ?? 0;
+                  const pct = elecEligible ? Math.min(100, Math.round((voted / elecEligible) * 100)) : 0;
                   return (
                     <div className="admin-election-row" key={e.id}>
                       <div className="admin-election-row__main">

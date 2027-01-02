@@ -128,3 +128,21 @@ Quand un serveur **SMTP est configuré** (`EMAIL_HOST` + `EMAIL_HOST_USER`, voir
 3. Sans SMTP configuré (développement local en backend console), l'ancien comportement s'applique : code affiché une seule fois à l'inscription.
 
 Cela confirme que l'adresse email appartient bien à la personne qui s'inscrit, mais **ne prouve pas son identité réelle** (voir la section sur les limites de l'inscription libre).
+
+## Tâches à faire plus tard — autres types de scrutin
+
+Aujourd'hui `Election.scrutin_type` ne propose que `majoritaire_1tour` et `majoritaire_2tours`. Voici les évolutions notées pour plus tard, par ordre de complexité :
+
+1. **Référendum Oui / Non (avec quorum optionnel)** — *le plus simple*
+   - Modifier le bulletin pour accepter `oui` / `non` au lieu d'un `candidate_id`, adapter le dépouillement (`full_tally`), les résultats, le PV et l'écran de vote.
+   - Ajouter un quorum de participation optionnel (pourcentage d'électeurs inscrits) et son statut dans les résultats.
+
+2. **Plurinominal / plusieurs postes (ex. élire un bureau complet en une seule élection)** — *le plus utile pour une institution étudiante/associative*
+   - Permettre plusieurs postes (ou plusieurs sièges) au sein d'une même élection, avec un bulletin par poste ou une sélection multiple de candidats.
+   - Adapter la liste des candidats, le bulletin papier, le décompte, les résultats par poste et le procès-verbal.
+
+3. **Proportionnelle avec listes et sièges** — *le plus lourd*
+   - Nouveaux modèles `PartyList`, `Seat` ; moteur de répartition des sièges (quotient de Hare/Droop, seuil électoral, répartition des restes).
+   - Bulletins papier et écran de vote adaptés aux listes (bloquées ou panachées), PV et journal d'audit mis à jour.
+
+À noter : ces évolutions toucheront le modèle `Ballot`, `full_tally`, les sérialiseurs de résultats, les pages de vote/résultats et les bulletins papier ; elles doivent être précédées de tests de non-régression sur le scrutin majoritaire actuel.

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getMyInstitution, updateMyInstitution, getCodesStatus, setCodePolicy, getElections } from '../services/api';
+import { getMyInstitution, updateMyInstitution, getCodesStatus, setCodePolicy, generateAccessCodes, getElections, saveBlob, errorDetail } from '../services/api';
 import { FormContainer, FormField, Alert } from '../components/FormComponents';
 import { LoadingBlock } from '../components/Loading';
 
@@ -131,6 +131,23 @@ export default function InstitutionSettings() {
     }
   };
 
+  const generateCodes = async (regenerate) => {
+    if (regenerate && !window.confirm('Régénérer TOUS les codes ? Les codes déjà distribués cesseront de fonctionner.')) return;
+    setCodeBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      const res = await generateAccessCodes(regenerate);
+      saveBlob(res.data, 'codes-acces-electeurs.csv');
+      setSuccess("Fichier CSV téléchargé. Les codes ne sont affichés qu'une seule fois : conservez-le en lieu sûr et distribuez chaque code à son électeur.");
+      await loadCodes();
+    } catch (err) {
+      setError(await errorDetail(err, 'Génération impossible.'));
+    } finally {
+      setCodeBusy(false);
+    }
+  };
+
   const toggleCode = async (e) => {
     setCodeBusy(true);
     setError('');
@@ -205,7 +222,22 @@ export default function InstitutionSettings() {
                   </span>
                   <span>Exiger le code à la connexion</span>
                 </label>
-                <button className="btn-secondary btn-small settings-card__link" onClick={() => navigate('/institution/dashboard')}>Gérer les codes →</button>
+                <div className="settings-code-actions">
+                  <button
+                    className="btn-primary btn-small"
+                    onClick={() => generateCodes(false)}
+                    disabled={codeBusy || codes.with_code >= codes.eligible_total}
+                  >
+                    {codes.with_code >= codes.eligible_total ? 'Tous les codes sont générés' : `Générer ${codes.eligible_total - codes.with_code} code(s)`}
+                  </button>
+                  <button
+                    className="btn-secondary btn-small"
+                    onClick={() => generateCodes(true)}
+                    disabled={codeBusy || !codes.eligible_total}
+                  >
+                    Régénérer tous
+                  </button>
+                </div>
               </>
             ) : <LoadingBlock message="Chargement…" />}
           </section>

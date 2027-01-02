@@ -2274,3 +2274,6 @@ button, .button {
 .auth-theme-toggle { position: absolute; top: 16px; right: 16px; z-index: 3; background: rgba(255,255,255,0.92); }
 [data-theme="dark"] .ves-theme-toggle { background: #17253C; border-color: #243754; color: #E2E8F0; }
 [data-theme="dark"] .ves-theme-toggle:hover { background: #1D335C; }
+
+/* Actions de gestion des codes dans Paramètres */
+.settings-code-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }

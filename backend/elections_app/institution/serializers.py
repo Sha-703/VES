@@ -114,6 +114,7 @@ class CandidateSerializer(serializers.ModelSerializer):
 class ElectionSerializer(serializers.ModelSerializer):
     candidates = CandidateSerializer(many=True, read_only=True)
     voted_voters_count = serializers.SerializerMethodField()
+    eligible_voters = serializers.SerializerMethodField()
     is_open = serializers.SerializerMethodField()
     majority_threshold = serializers.DecimalField(max_digits=5, decimal_places=2, read_only=False, required=False, min_value=0, max_value=100)
     advance_threshold = serializers.DecimalField(max_digits=5, decimal_places=2, read_only=False, required=False, min_value=0, max_value=100)
@@ -126,7 +127,7 @@ class ElectionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Election
-        fields = ('id', 'title', 'description', 'scrutin_type', 'majority_threshold', 'advance_threshold', 'start', 'end', 'current_round', 'finalized_winner', 'candidates', 'voted_voters_count', 'is_open', 'locked', 'created_at', 'slug', 'registration_mode')
+        fields = ('id', 'title', 'description', 'scrutin_type', 'majority_threshold', 'advance_threshold', 'start', 'end', 'current_round', 'finalized_winner', 'candidates', 'voted_voters_count', 'eligible_voters', 'is_open', 'locked', 'created_at', 'slug', 'registration_mode')
         read_only_fields = ('created_at', 'slug', 'registration_mode')
 
     def validate(self, data):
@@ -171,6 +172,15 @@ class ElectionSerializer(serializers.ModelSerializer):
             return Vote.objects.filter(election=obj, round=obj.current_round).count()
         except Exception:
             return 0
+
+    def get_eligible_voters(self, obj):
+        # Nombre d'électeurs propres à CETTE élection (import ciblé ou inscrits via son lien),
+        # exactement le même périmètre que /api/voters/?election=<id> et la carte « Votants ».
+        from django.db.models import Q
+        from elections_app.models import Voter
+        return Voter.objects.filter(institution=obj.institution).filter(
+            Q(election=obj) | Q(election_eligibilities__election=obj)
+        ).distinct().count()
 
     def get_is_open(self, obj):
         try:
