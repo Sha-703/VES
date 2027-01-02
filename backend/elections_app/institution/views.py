@@ -11,7 +11,7 @@ from django.contrib.auth.models import User
 from django.conf import settings
 
 from elections_app.models import Election, Candidate, Vote, Voter, Institution, AuditLog
-from elections_app.models import Ballot, PaperBureau, PaperResultLine, VoterImportFile, FieldAccount
+from elections_app.models import Ballot, PaperBureau, PaperResultLine, VoterImportFile, FieldAccount, StationCheckin
 from elections_app.codes import generate_field_key, hash_field_key
 from elections_app.utils import election_window_is_open
 from elections_app.auth import IsInstitutionOwnerOrReadOnly, LoginRateThrottle, get_institution, issue_token
@@ -30,7 +30,7 @@ from elections_app.institution.serializers import (
     InstitutionSerializer, InstitutionRegisterSerializer,
     VoterImportFileSerializer,
 )
-from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery, Sum
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.db.models.functions import TruncMinute, TruncHour
 from django.core.mail import send_mail
@@ -1067,9 +1067,35 @@ class VoterViewSet(VoterCodesMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         institution = get_object_or_404(Institution, user=self.request.user)
-        return Voter.objects.filter(institution=institution)
+        qs = Voter.objects.filter(institution=institution)
+        # Un électeur est propre à une élection : soit importé pour elle (Voter.election),
+        # soit inscrit via son lien (ElectionVoterEligibility).
+        election_id = self.request.query_params.get('election')
+        if election_id:
+            election = get_object_or_404(Election, id=election_id, institution=institution)
+            qs = qs.filter(Q(election=election) | Q(election_eligibilities__election=election)).distinct()
+        return qs
 
     def perform_create(self, serializer):
         institution = get_object_or_404(Institution, user=self.request.user)
-        serializer.save(institution=institution)
-        AuditLog.objects.create(action='voter_added', actor=self.request.user.username, detail={'voter_id': serializer.instance.identifier})
+        election_id = self.request.data.get('election')
+        election = None
+        if election_id:
+            election = get_object_or_404(Election, id=election_id, institution=institution)
+        voter = serializer.save(institution=institution, election=election)
+        if election:
+            ElectionVoterEligibility.objects.get_or_create(
+                election=election, voter=voter,
+                defaults={'status': 'approved', 'source': 'manual', 'registered_at': timezone.now()},
+            )
+        AuditLog.objects.create(action='voter_added', actor=self.request.user.username,
+                                detail={'election_id': election.id if election else None, 'voter_id': voter.identifier})
+
+    def perform_destroy(self, instance):
+        # Un électeur ayant voté ne peut pas être supprimé : l'émargement doit rester intact.
+        if Vote.objects.filter(voter=instance).exists() or StationCheckin.objects.filter(voter=instance).exists():
+            from rest_framework.exceptions import ValidationError
+            raise ValidationError({'detail': 'Impossible de supprimer un électeur qui a déjà voté ou été pointé.'})
+        AuditLog.objects.create(action='voter_deleted', actor=self.request.user.username,
+                                detail={'voter_id': instance.identifier, 'election_id': instance.election_id})
+        instance.delete()

@@ -55,7 +55,7 @@ export default function CreateElection() {
   };
 
   const containerStyle = { maxWidth: 920, margin: '24px auto', padding: 'clamp(4px, 2vw, 18px)' };
-  const cardStyle = { background: '#fff', border: '1px solid #e6e6e6', borderRadius: 12, padding: 18, boxShadow: '0 8px 22px rgba(15,23,42,0.06)' };
+  const cardStyle = { background: 'var(--card-bg)', border: '1px solid var(--border-color)', borderRadius: 12, padding: 18, boxShadow: '0 8px 22px rgba(15,23,42,0.06)' };
   const headerStyle = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 14 };
   const titleStyle = { margin: 0, fontSize: 22 };
   const subtitleStyle = { color: '#6b7280', marginTop: 6, fontSize: 13 };

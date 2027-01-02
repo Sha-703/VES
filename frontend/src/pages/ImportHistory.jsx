@@ -127,7 +127,7 @@ export default function ImportHistory() {
       ) : (
         <div style={{ display: 'grid', gap: 12 }}>
           {imports.map((imp) => (
-            <div key={imp.id} style={{ border: '1px solid #eee', padding: 12, borderRadius: 8, background: '#fff' }}>
+            <div key={imp.id} style={{ border: '1px solid var(--border-color)', padding: 12, borderRadius: 8, background: 'var(--card-bg)' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
                   <div style={{ fontWeight: 700 }}>{imp.file_url ? imp.file_url.split('/').pop() : `Import ${imp.id}`}</div>

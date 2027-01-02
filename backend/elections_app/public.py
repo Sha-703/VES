@@ -191,7 +191,7 @@ def public_register(request, slug):
         return Response({'status': 'approved', 'message': 'Vos informations ont bien été enregistrées. Vous pourrez voter à l’ouverture du vote.'})
 
     # ---------------------------------------------------------------- mode libre : on crée l'inscription
-    voter = Voter.objects.filter(institution=election.institution, identifier__iexact=key_value).order_by('-id').first()
+    voter = Voter.objects.filter(institution=election.institution, election=election, identifier__iexact=key_value).order_by('-id').first()
     if voter is not None and not voter.eligible:
         return Response({'detail': "Cette inscription n'est pas possible. Contactez l'organisateur."}, status=status.HTTP_403_FORBIDDEN)
     code = generate_code()

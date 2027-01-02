@@ -1,366 +1,323 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
-import { getElections, createElection, getMyInstitution, importVoters, importVotersPreview, getVoterSummary } from '../services/api';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { FormContainer, FormField, Card, Alert } from '../components/FormComponents';
-
-// Graphiques chargés à part (Chart.js) pour afficher d'abord les cartes
-const DashboardCharts = lazy(() => import('../components/DashboardCharts'));
+import { Bar, Doughnut } from 'react-chartjs-2';
+import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Filler, Tooltip, Legend } from 'chart.js';
+import {
+  getElections, getMyInstitution, importVoters, importVotersPreview,
+  getVoterSummary, getElectionAudit,
+} from '../services/api';
+import { Alert } from '../components/FormComponents';
 import { LoadingButton, LoadingBlock } from '../components/Loading';
+import { useAdminSearch } from '../components/layout/AdminShell';
+import AdminStatCard from '../components/layout/AdminStatCard';
 
-const styles = {
-  container: {
-    padding: '20px',
-    width: '100%',
-    maxWidth: '100%',
-    margin: '0',
-  },
-  headerTop: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: 18,
-  },
-  metricsRow: {
-    display: 'flex',
-    gap: 12,
-    marginBottom: 18,
-    flexWrap: 'wrap',
-    alignItems: 'stretch',
-    justifyContent: 'space-between',
-  },
-  metricCard: {
-    background: 'linear-gradient(180deg, rgba(255,255,255,0.98), #fff)',
-    border: '1px solid #eee',
-    padding: 12,
-    borderRadius: 8,
-    boxShadow: '0 4px 10px rgba(17,24,39,0.03)',
-  },
-  metricTitle: { fontSize: 12, color: '#6b7280', marginBottom: 4 },
-  metricValue: { fontSize: 22, fontWeight: 700, color: '#111827' },
-  metricSubtitle: { fontSize: 12, color: '#9ca3af', marginTop: 6 },
-  searchInput: { padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd', minWidth: 220 },
-  selectInput: { padding: '8px 10px', borderRadius: 8, border: '1px solid #ddd' },
-  electionGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 300px), 1fr))', gap: 14 },
-  electionCard: { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 160, backgroundColor: '#fff', border: '1px solid #e6e6e6', borderRadius: 10, padding: 16, boxShadow: '0 8px 20px rgba(15,23,42,0.04)' },
-  electionCardHeader: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
-  electionTitle: { margin: 0, fontSize: 18, maxWidth: '70%', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' },
-  electionCardBody: { marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
-  badge: { fontSize: 12, padding: '6px 10px', borderRadius: 999, background: '#eef2ff', color: '#3730a3', fontWeight: 700 },
-  header: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: '18px',
-  },
-  logoutBtn: {
-    backgroundColor: '#dc3545',
-    color: 'white',
-    padding: '8px 16px',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'pointer',
-  },
-  section: {
-    marginBottom: '20px',
-  },
-  form: {
-    backgroundColor: '#f9f9f9',
-    padding: '20px',
-    borderRadius: '4px',
-    marginBottom: '20px',
-  },
-  formGroup: {
-    marginBottom: '15px',
-    display: 'flex',
-    flexDirection: 'column',
-  },
-  button: {
-    backgroundColor: '#007bff',
-    color: 'white',
-    padding: '10px 20px',
-    border: 'none',
-    borderRadius: '4px',
-    cursor: 'pointer',
-    marginBottom: '15px',
-  },
-  error: {
-    backgroundColor: '#f8d7da',
-    color: '#721c24',
-    padding: '10px',
-    borderRadius: '4px',
-    marginBottom: '15px',
-  },
-  list: {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
-    gap: '15px',
-  },
-  card: {
-    backgroundColor: '#fff',
-    border: '1px solid #ddd',
-    borderRadius: '4px',
-    padding: '15px',
-    boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
-  },
-  link: {
-    color: '#007bff',
-    textDecoration: 'none',
-    fontWeight: 'bold',
-  },
+ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, BarElement, ArcElement, Filler, Tooltip, Legend);
+
+const STATUS = {
+  open: { label: 'En cours', cls: 'admin-badge--green' },
+  upcoming: { label: 'À venir', cls: 'admin-badge--amber' },
+  closed: { label: 'Clôturée', cls: 'admin-badge--grey' },
 };
+
+function electionState(e) {
+  if (e.is_open) return 'open';
+  if (e.start && new Date(e.start) > new Date()) return 'upcoming';
+  return 'closed';
+}
 
 export default function InstitutionDashboard() {
   const [institution, setInstitution] = useState(null);
   const [elections, setElections] = useState([]);
-  // suppression de l'état de formulaire en ligne — la création se fait désormais sur une page dédiée
-  const [form, setForm] = useState({ title: '', description: '', scrutin_type: 'majoritaire_1tour' });
-  const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [selectedElectionId, setSelectedElectionId] = useState('');
   const [importLoading, setImportLoading] = useState(false);
   const [importResult, setImportResult] = useState(null);
   const [previewResult, setPreviewResult] = useState(null);
   const [voterSummary, setVoterSummary] = useState(null);
+  const [auditEvents, setAuditEvents] = useState([]);
   const navigate = useNavigate();
-
-  useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      navigate('/institution/login');
-      return;
-    }
-    loadData();
-  }, []);
-
-  // Actualisation périodique pour que les élections expirées apparaissent rapidement comme fermées.
-  useEffect(() => {
-    const interval = setInterval(() => {
-      try {
-        loadData();
-      } catch (e) {
-        // ignore polling errors
-      }
-    }, 30000); // 30s
-    return () => clearInterval(interval);
-  }, []);
+  const { search: searchQuery } = useAdminSearch();
 
   const loadData = async () => {
     try {
       const inst = await getMyInstitution();
       setInstitution(inst.data);
       const elecs = await getElections();
-      setElections(elecs.data);
+      setElections(elecs.data || []);
       try {
         const vs = await getVoterSummary();
-        // Si eligible_voters est 0 mais que le dernier import signale des lignes, on préfère cette valeur
-        // pour que le tableau de bord reflète immédiatement les données importées.
         const summary = vs.data || {};
-        if ((summary.eligible_voters === 0 || summary.eligible_voters === undefined) && summary.last_import && summary.last_import.detail && (summary.last_import.detail.total_rows || summary.last_import.detail.total_rows === 0)) {
+        if ((summary.eligible_voters === 0 || summary.eligible_voters === undefined) && summary.last_import?.detail?.total_rows !== undefined) {
           summary.eligible_voters = summary.last_import.detail.total_rows;
         }
         setVoterSummary(summary);
-      } catch (e) {
-        // ignorer les erreurs de résumé
-      }
+      } catch (e) { /* résumé facultatif */ }
     } catch (err) {
       if (err.response?.status === 401) {
         localStorage.removeItem('token');
         navigate('/institution/login');
-      } else {
-        setError('Erreur de chargement');
-      }
+      } else setError('Erreur de chargement');
     }
   };
 
+  useEffect(() => {
+    if (!localStorage.getItem('token')) { navigate('/institution/login'); return; }
+    loadData();
+    const interval = setInterval(() => loadData(), 30000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Défilement direct vers une carte demandée depuis la sidebar (ex. « Gérer les élections »)
+  useEffect(() => {
+    const scrollToTarget = () => {
+      const id = sessionStorage.getItem('ves_scroll_target');
+      if (!id) return;
+      const el = document.getElementById(id);
+      if (!el) return;
+      sessionStorage.removeItem('ves_scroll_target');
+      // Défilement immédiat du panneau scrollable (pas de smooth qui laisse l'impression d'être en haut)
+      const container = document.querySelector('.admin-shell__main');
+      if (container) {
+        const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 16;
+        container.scrollTop = Math.max(0, top);
+      } else {
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+      el.classList.remove('admin-highlight');
+      void el.offsetWidth;
+      el.classList.add('admin-highlight');
+      setTimeout(() => el.classList.remove('admin-highlight'), 3000);
+    };
+    const t = setTimeout(scrollToTarget, 80);
+    window.addEventListener('ves-scroll-target', scrollToTarget);
+    return () => { clearTimeout(t); window.removeEventListener('ves-scroll-target', scrollToTarget); };
+  }, []);
+
+  useEffect(() => {
+    if (!elections.length) { setAuditEvents([]); return; }
+    let cancelled = false;
+    getElectionAudit(elections[0].id)
+      .then((r) => { if (!cancelled) setAuditEvents((r.data?.events || []).slice(-5).reverse()); })
+      .catch(() => { if (!cancelled) setAuditEvents([]); });
+    return () => { cancelled = true; };
+  }, [elections]);
+
   const handleFileChange = (e) => {
-    setImportResult(null);
-    setPreviewResult(null);
+    setImportResult(null); setPreviewResult(null);
     const file = e.target.files?.[0] || null;
     setSelectedFile(file);
     if (file) {
-      // Appeler l'endpoint de prévisualisation pour obtenir les comptes
-      importVotersPreview(institution.id, file, selectedElectionId).then((resp) => {
-        setPreviewResult(resp.data);
-      }).catch((err) => {
-        // Ne pas bloquer la sélection en cas d'erreur de prévisualisation
-        setPreviewResult(null);
-        setError(err.response?.data?.detail || 'Impossible d\'analyser le fichier pour prévisualisation.');
-      });
+      importVotersPreview(institution.id, file, selectedElectionId)
+        .then((resp) => setPreviewResult(resp.data))
+        .catch((err) => { setPreviewResult(null); setError(err.response?.data?.detail || "Impossible d'analyser le fichier."); });
     }
   };
 
   const handleImportSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedFile) {
-      setError('Veuillez sélectionner un fichier CSV ou XLSX.');
-      return;
-    }
-    setImportLoading(true);
-    setError('');
+    if (!selectedFile) { setError('Veuillez sélectionner un fichier CSV ou XLSX.'); return; }
+    setImportLoading(true); setError('');
     try {
       const resp = await importVoters(institution.id, selectedFile, selectedElectionId);
       setImportResult(resp.data);
-      // Recharger les données pour refléter les nouveaux votants créés : actualiser le résumé et les données complètes
-      try {
-        const vs = await getVoterSummary();
-        setVoterSummary(vs.data);
-      } catch (e) {
-        // Repli sur rechargement complet
-        loadData();
-      }
+      try { setVoterSummary((await getVoterSummary()).data); } catch (e) { loadData(); }
     } catch (err) {
-      setError(err.response?.data?.detail || 'Erreur lors de l\'import.');
+      setError(err.response?.data?.detail || "Erreur lors de l'import.");
     } finally {
       setImportLoading(false);
       setSelectedFile(null);
-      // Réinitialiser la valeur du champ fichier en effaçant l'élément (géré dans le JSX via la clé)
     }
   };
 
-  const handleCreateElection = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    try {
-      await createElection(form.title, form.description, form.scrutin_type);
-      setForm({ title: '', description: '', scrutin_type: 'majoritaire_1tour' });
-      loadData();
-    } catch (err) {
-      setError('Erreur lors de la création');
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (!institution) return <LoadingBlock message="Chargement du tableau de bord…" />;
 
-  const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('institution_id');
-    navigate('/');
-  };
-
-  if (!institution) {
-    return <LoadingBlock message="Chargement du tableau de bord…" />;
-  }
-
-  // Métriques dérivées
-  const totalBallots = elections.reduce((s, e) => s + (e.ballots?.length || 0), 0);
+  const eligible = Number(voterSummary?.eligible_voters) || 0;
+  const openCount = elections.filter((e) => electionState(e) === 'open').length;
+  const totalVotes = elections.reduce((s, e) => s + (e.voted_voters_count || 0), 0);
   const totalCandidates = elections.reduce((s, e) => s + (e.candidates?.length || 0), 0);
-
-  const filteredElections = elections.filter((elec) => {
-    const matchesSearch = !searchQuery || elec.title.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesType = !filterType || elec.scrutin_type === filterType;
-    return matchesSearch && matchesType;
+  const participation = eligible ? Math.round((totalVotes / eligible) * 100) : 0;
+  const filtered = elections.filter((e) => {
+    const q = !searchQuery || e.title.toLowerCase().includes(searchQuery.toLowerCase());
+    const t = !filterType || e.scrutin_type === filterType;
+    return q && t;
   });
 
+  const barData = {
+    labels: elections.map((e) => (e.title.length > 20 ? e.title.slice(0, 19) + '…' : e.title)),
+    datasets: [
+      { label: 'Ont voté', data: elections.map((e) => e.voted_voters_count || 0), backgroundColor: '#0B4FE0', borderRadius: 6, barThickness: 26 },
+      ...(eligible ? [{ label: 'Pas encore voté', data: elections.map((e) => Math.max(eligible - (e.voted_voters_count || 0), 0)), backgroundColor: '#E2E8F0', borderRadius: 6, barThickness: 26 }] : []),
+    ],
+  };
+  const barOptions = {
+    indexAxis: 'y',
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+    scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true } },
+  };
+  const counts = elections.reduce((acc, e) => { const k = electionState(e); acc[k]++; return acc; }, { open: 0, upcoming: 0, closed: 0 });
+  const donutData = {
+    labels: ['En cours', 'À venir', 'Clôturées'],
+    datasets: [{ data: [counts.open, counts.upcoming, counts.closed], backgroundColor: ['#16A34A', '#F97316', '#CBD5E1'], borderWidth: 0 }],
+  };
+  const donutOptions = { responsive: true, maintainAspectRatio: false, cutout: '72%', plugins: { legend: { display: false } } };
+
+  const spark = elections.map((e) => e.voted_voters_count || 0);
+  const sparkline = spark.length >= 3 ? spark : [2, 5, 4, 8, 7, 11, 10];
+
   return (
-    <div className="container dash-page">
-      <header className="dash-hero">
-        <div className="dash-hero__main">
-          <div className="dash-hero__toprow">
-            <span className="dash-hero__eyebrow">Espace institution</span>
-            <div className="dash-hero__meta">
-              <span className="dash-hero__id">ID · {institution.id}</span>
-              <span className="dash-hero__separator" aria-hidden="true">•</span>
-              <span>{elections.length} élection(s) suivie(s)</span>
-            </div>
-          </div>
-          <h1 className="dash-hero__title">{institution.name}</h1>
-          {institution.description && <p className="dash-hero__desc">{institution.description}</p>}
-        </div>
-        <div className="dash-hero__actions">
-          <button onClick={() => navigate('/institution/election/new')} className="btn-primary btn-lg">+ Créer une élection</button>
-          <button onClick={() => navigate('/institution/settings')} className="dash-hero__ghost" title="Paramètres de l'institution et du vote">Paramètres</button>
-          <button onClick={handleLogout} className="dash-hero__ghost">Déconnexion</button>
-        </div>
+    <>
+      <div id="admin-stats">
+          {error && <Alert type="error">{error}</Alert>}
 
-        <div className="dash-hero__metrics">
-          <div className="dash-hero-metric"><span>🗳️ Élections</span><strong>{elections.length}</strong></div>
-          <div className="dash-hero-metric"><span>🧾 Scrutins</span><strong>{totalBallots}</strong></div>
-          <div className="dash-hero-metric"><span>👥 Candidats</span><strong>{totalCandidates}</strong></div>
-          <div className="dash-hero-metric"><span>✅ Électeurs éligibles</span><strong>{voterSummary ? voterSummary.eligible_voters : '—'}</strong></div>
-          <div className="dash-hero-metric"><span>📥 Dernier import</span><strong>{voterSummary && voterSummary.last_import && voterSummary.last_import.detail ? (voterSummary.last_import.detail.total_rows ?? '—') : '—'}</strong></div>
-        </div>
-      </header>
+          <section className="admin-stats-grid">
+            <AdminStatCard title="Élections actives" value={elections.length} badge={`${openCount} ouverte(s)`} hint="Élections et brouillons" icon="🗳️" tone="blue" spark={sparkline} />
+            <AdminStatCard title="Électeurs inscrits" value={eligible.toLocaleString('fr-FR')} hint="Dans la base électorale" icon="👥" tone="violet" spark={[3, 5, 6, 8, 9, 11, 12]} />
+            <AdminStatCard title="Candidats" value={totalCandidates.toLocaleString('fr-FR')} hint="Toutes élections confondues" icon="🧾" tone="green" spark={[2, 3, 3, 5, 5, 6, 7]} />
+            <AdminStatCard title="Taux de participation" value={`${participation}%`} badge={`${totalVotes} vote(s)`} hint={`sur ${eligible} éligibles`} icon="📊" tone="orange" spark={[1, 3, 5, 7, 8, 10, 12]} />
+          </section>
 
-      {error && <Alert type="error">{error}</Alert>}
+          <section className="admin-grid-charts">
+            <article className="admin-card admin-card--wide">
+              <div className="admin-card__head">
+                <div>
+                  <h2>Participation par élection</h2>
+                  <p>Votants enregistrés par élection — en temps réel</p>
+                </div>
+                <span className="admin-pill">{totalVotes} / {eligible} votants</span>
+              </div>
+              <div className="admin-chart-box">{elections.length ? <Bar data={barData} options={barOptions} /> : <p className="admin-empty">Aucune élection pour le moment.</p>}</div>
+            </article>
 
-      <section className="dash-section" aria-label="Statistiques">
-        <Suspense fallback={<LoadingBlock message="Chargement des graphiques…" />}>
-          <DashboardCharts
-            elections={elections}
-            eligibleVoters={voterSummary ? voterSummary.eligible_voters : null}
-            toolbar={
-              <div className="toolbar__controls">
-                <input aria-label="Rechercher une élection par titre" placeholder="Rechercher par titre…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
-                <select aria-label="Filtrer par type de scrutin" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
-                  <option value="">Tous types de scrutin</option>
+            <article className="admin-card">
+              <div className="admin-card__head">
+                <div><h2>Répartition des élections</h2><p>Par statut</p></div>
+                <span className="admin-pill">{elections.length}</span>
+              </div>
+              <div className="admin-donut-wrap">
+                <div className="admin-chart-box admin-chart-box--donut"><Doughnut data={donutData} options={donutOptions} /></div>
+                <div className="admin-donut-center"><strong>{participation}%</strong><span>participation</span></div>
+                <ul className="admin-donut-legend">
+                  <li><i style={{ background: '#16A34A' }} /> En cours <strong>{counts.open}</strong></li>
+                  <li><i style={{ background: '#F97316' }} /> À venir <strong>{counts.upcoming}</strong></li>
+                  <li><i style={{ background: '#CBD5E1' }} /> Clôturées <strong>{counts.closed}</strong></li>
+                </ul>
+                <div className="admin-donut-foot">{totalVotes} votants sur {eligible} éligibles</div>
+              </div>
+            </article>
+          </section>
+
+          <section className="admin-card admin-table-card" id="admin-elections-table">
+            <div className="admin-card__head">
+              <div><h2>Prochains scrutins & élections</h2><p>Échéances et état d'avancement</p></div>
+              <div className="btn-row">
+                <select aria-label="Filtrer par type" value={filterType} onChange={(e) => setFilterType(e.target.value)}>
+                  <option value="">Tous les types</option>
                   <option value="majoritaire_1tour">Majoritaire — 1 tour</option>
                   <option value="majoritaire_2tours">Majoritaire — 2 tours</option>
                 </select>
+                <label className="admin-import-btn">
+                  Importer des électeurs
+                  <input type="file" accept=".csv, .xlsx, .xls" hidden onChange={handleFileChange} key={selectedFile ? selectedFile.name : 'file'} />
+                </label>
               </div>
-            }
-          />
-        </Suspense>
-      </section>
+            </div>
+            {(selectedFile || importLoading || importResult || previewResult) && (
+              <div className="admin-import-bar">
+                {selectedFile && <span>📄 {selectedFile.name}</span>}
+                {previewResult && <span>{previewResult.total_rows} lignes · {previewResult.eligible} valides · {previewResult.invalid} invalides</span>}
+                {importResult && <span>✅ {importResult.created || 0} créés · {importResult.updated || 0} mis à jour</span>}
+                <select aria-label="Importer dans l'élection" value={selectedElectionId} onChange={(e) => setSelectedElectionId(e.target.value)}>
+                  <option value="">Niveau institution</option>
+                  {elections.map((el) => <option key={el.id} value={el.id}>{el.title}</option>)}
+                </select>
+                <LoadingButton className="btn-primary btn-small" onClick={(e) => { e.preventDefault(); handleImportSubmit(e); }} loading={importLoading} disabled={!selectedFile} loadingText="Import…">Importer</LoadingButton>
+              </div>
+            )}
+            <div className="table-scroll">
+              <table className="admin-table">
+                <thead><tr><th>Élection</th><th>Type</th><th>Électeurs</th><th>Votants</th><th>Clôture</th><th>Statut</th><th /></tr></thead>
+                <tbody>
+                  {filtered.map((e) => (
+                    <tr key={e.id}>
+                      <td><strong>{e.title}</strong></td>
+                      <td>{e.scrutin_type === 'majoritaire_2tours' ? '2 tours' : '1 tour'}</td>
+                      <td>{eligible.toLocaleString('fr-FR')}</td>
+                      <td>{(e.voted_voters_count || 0).toLocaleString('fr-FR')}</td>
+                      <td>{e.end ? new Date(e.end).toLocaleDateString('fr-FR') : '—'}</td>
+                      <td><span className={`admin-badge ${STATUS[electionState(e)].cls}`}>{STATUS[electionState(e)].label}</span></td>
+                      <td><Link className="admin-link" to={`/institution/election/${e.id}`}>Gérer →</Link></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-      <section className="dash-section" aria-label="Vos élections">
-        <div className="dash-section__head">
-          <div>
-            <h2 className="dash-section__title">Vos élections</h2>
-            <p className="dash-section__subtitle">Gérez et suivez chaque scrutin</p>
-          </div>
-        </div>
-
-        {filteredElections.length === 0 ? (
-          <div className="dash-empty">
-            <div className="dash-empty__icon" aria-hidden="true">🗳️</div>
-            <h3>Aucune élection pour le moment</h3>
-            <p>Créez votre première élection pour suivre la participation, les candidats et les résultats ici.</p>
-            <button onClick={() => navigate('/institution/election/new')} className="btn-primary">Créer une élection</button>
-          </div>
-        ) : (
-          <div className="dash-election-grid">
-            {filteredElections.map((elec, idx) => {
-              const isOpen = elec.is_open || (elec.ballots && elec.ballots.some((b) => b.status === 'open'));
-              const voted = elec.voted_voters_count ?? 0;
-              const eligible = Number(voterSummary?.eligible_voters) || 0;
-              const pct = eligible > 0 ? Math.min(100, Math.round((voted / eligible) * 100)) : null;
-              return (
-                <article key={elec.id} className="dash-election fade-in" style={{ animationDelay: `${idx * 40}ms` }}>
-                  <div className="dash-election__top">
-                    <span className="dash-election__type">{elec.scrutin_type === 'majoritaire_2tours' ? '2 tours' : '1 tour'}</span>
-                    <span className={`status-chip ${isOpen ? 'status-chip--open' : 'status-chip--closed'}`}>
-                      <span className="status-chip__dot" aria-hidden="true" />
-                      {isOpen ? 'Ouverte' : 'Fermée'}
-                    </span>
-                  </div>
-                  <h3 className="dash-election__title" title={elec.title}>{elec.title}</h3>
-                  {elec.description && <p className="dash-election__desc">{elec.description}</p>}
-                  {pct !== null && (
-                    <div className="dash-election__progress">
-                      <div className="dash-election__progress-head"><span>Participation</span><strong>{pct}%</strong></div>
-                      <div className="dash-election__track"><div className="dash-election__fill" style={{ width: `${pct}%` }} /></div>
+          <section className="admin-grid-mid" id="admin-elections">
+            <article className="admin-card admin-card--wide">
+              <div className="admin-card__head">
+                <div><h2>Élections en cours</h2><p>Suivi et accès rapide aux résultats</p></div>
+              </div>
+              <div className="admin-election-list">
+                {filtered.length === 0 ? <p className="admin-empty">Aucune élection à afficher.</p> : filtered.map((e) => {
+                  const st = electionState(e);
+                  const voted = e.voted_voters_count || 0;
+                  const pct = eligible ? Math.min(100, Math.round((voted / eligible) * 100)) : 0;
+                  return (
+                    <div className="admin-election-row" key={e.id}>
+                      <div className="admin-election-row__main">
+                        <strong>{e.title}</strong>
+                        <span>{e.scrutin_type === 'majoritaire_2tours' ? 'Majoritaire 2 tours' : 'Majoritaire 1 tour'} · {e.candidates?.length || 0} candidats</span>
+                        <div className="admin-progress"><div style={{ width: `${pct}%` }} /></div>
+                      </div>
+                      <div className="admin-election-row__side">
+                        <span className={`admin-badge ${STATUS[st].cls}`}>{STATUS[st].label}</span>
+                        <strong>{voted.toLocaleString('fr-FR')} votants</strong>
+                        <button type="button" className="admin-link" onClick={() => navigate(`/institution/election/${e.id}/results`)}>Voir résultats →</button>
+                      </div>
                     </div>
-                  )}
-                  <div className="dash-election__stats">
-                    <div><strong>{voted}</strong><span>votants</span></div>
-                    <div><strong>{elec.candidates?.length ?? 0}</strong><span>candidats</span></div>
-                    <div><strong>{new Date(elec.created_at).toLocaleDateString('fr-FR')}</strong><span>créée le</span></div>
-                  </div>
-                  <div className="dash-election__actions">
-                    <button onClick={() => navigate(`/institution/election/${elec.id}/results`)} className="btn-secondary btn-small">Voir résultats</button>
-                    <Link to={`/institution/election/${elec.id}`} className="button btn-small btn-primary">Gérer</Link>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                  );
+                })}
+              </div>
+            </article>
 
-    </div>
+            <article className="admin-card" id="admin-bureaux">
+              <div className="admin-card__head">
+                <div><h2>Bureaux & postes</h2><p>Gérés par élection</p></div>
+              </div>
+              <div className="admin-quick-list">
+                <button type="button" onClick={() => elections[0] && navigate(`/institution/election/${elections[0].id}`)} disabled={!elections.length}>
+                  📍 Postes de vote assistés <span>Configurer →</span>
+                </button>
+                <button type="button" onClick={() => elections[0] && navigate(`/institution/election/${elections[0].id}`)} disabled={!elections.length}>
+                  🗳️ Bureaux papier <span>Double saisie →</span>
+                </button>
+                <button type="button" onClick={() => navigate('/institution/imports')}>
+                  📥 Historique des imports <span>Voir →</span>
+                </button>
+              </div>
+            </article>
+
+            <article className="admin-card">
+              <div className="admin-card__head">
+                <div><h2>Activité récente</h2><p>Dernières opérations enregistrées</p></div>
+              </div>
+              <ul className="admin-activity">
+                {auditEvents.length === 0 ? <li className="admin-empty">Aucune activité enregistrée.</li> : auditEvents.map((ev) => (
+                  <li key={ev.id}>
+                    <span className="admin-activity__dot" />
+                    <div><strong>{ev.label}</strong><span>{ev.actor || 'Système'} · {new Date(ev.timestamp).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}</span></div>
+                  </li>
+                ))}
+              </ul>
+              {elections[0] && <button type="button" className="admin-link" onClick={() => navigate(`/institution/election/${elections[0].id}/journal`)}>Voir le journal complet →</button>}
+            </article>
+          </section>
+      </div>
+    </>
   );
 }

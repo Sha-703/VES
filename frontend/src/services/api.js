@@ -284,8 +284,10 @@ export const deleteCandidate = (id) => api.delete(`/candidates/${id}/`);
 export const addVoter = (identifier, name, eligible = true) =>
   api.post('/voters/', { identifier, name, eligible });
 
-export const getVoters = () =>
-  api.get('/voters/');
+export const getVoters = (electionId = null) =>
+  api.get('/voters/', { params: electionId ? { election: electionId } : {} });
+
+export const createVoter = (data) => api.post('/voters/', data);
 
 export const updateVoter = (id, data) =>
   api.patch(`/voters/${id}/`, data);

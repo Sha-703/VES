@@ -9,7 +9,7 @@ import PaperResultsPanel from '../components/PaperResultsPanel';
 import { LoadingButton, LoadingBlock } from '../components/Loading';
 
 const styles = {
-  container: { padding: 24, maxWidth: 1100, margin: '16px auto 48px', background: '#fff', borderRadius: 12, boxShadow: '0 6px 20px rgba(15,23,42,0.06)' },
+  container: { padding: 24, maxWidth: 1100, margin: '16px auto 48px', background: 'var(--card-bg)', borderRadius: 12, boxShadow: '0 6px 20px rgba(15,23,42,0.06)' },
   headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, marginBottom: 20 },
   headerRight: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', minWidth: 260 },
   metricsGroup: { display: 'flex', gap: 12, marginTop: 10 },
@@ -91,7 +91,7 @@ export default function ManageElection() {
       // en cours et rechargeait toute la liste d'électeurs toutes les 5 secondes)
       if (initial) {
         setEditForm({ title: res.data.title, description: res.data.description });
-        const vot = await getVoters();
+        const vot = await getVoters(electionId);
         setVoters(vot.data || []);
       }
       setError('');
@@ -488,49 +488,38 @@ export default function ManageElection() {
         <div className="manage-row manage-row--1">
           <ElectionReminders election={election} />
         </div>
+
+        <div className="manage-row manage-row--1">
+      <section className="card manage-card manage-voters">
+        <div className="manage-card-head">
+          <h2 className="manage-card-title">Votants — {voters.length}</h2>
+          <button type="button" className="admin-link" onClick={() => navigate(`/institution/election/${electionId}/voters`)}>Voir toute la liste →</button>
+        </div>
+        <div className="table-scroll">
+          <table className="manage-table">
+            <thead><tr><th>Identifiant</th><th>Nom</th><th>Éligible</th></tr></thead>
+            <tbody>
+              {voters.slice(0, 5).map((v) => (
+                <tr key={v.id}>
+                  <td>{v.identifier}</td>
+                  <td>{v.name || '—'}</td>
+                  <td>{v.eligible ? 'Oui' : 'Non'}</td>
+                </tr>
+              ))}
+              {voters.length === 0 && <tr><td colSpan={3}>Aucun électeur.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        {voters.length > 5 && (
+          <button type="button" className="admin-link" onClick={() => navigate(`/institution/election/${electionId}/voters`)}>
+            Afficher les {voters.length - 5} autres électeurs →
+          </button>
+        )}
+      </section>
+        </div>
       </div>
 
-      {activeTab === 'voters' && (
-        <section className="card manage-card manage-voters">
-          <div className="toolbar">
-            <h2 className="manage-card-title">Votants — {voters.length}</h2>
-            <div className="toolbar__controls">
-                <input aria-label="Rechercher un votant" placeholder="Rechercher par nom ou identifiant…" value={voterSearch} onChange={(e) => { setVoterSearch(e.target.value); setVoterLimit(25); }} />
-                <button className="btn-secondary" onClick={() => exportVotersCSV()} >Exporter CSV</button>
-              </div>
-          </div>
 
-          <div className="table-scroll">
-            <table className="manage-table">
-              <thead>
-                <tr>
-                  <th>Identifiant</th>
-                  <th>Nom</th>
-                  <th>Éligible</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredVoters.slice(0, voterLimit).map((v, i) => (
-                  <tr key={v.id} className={i % 2 === 0 ? '' : 'is-alt'}>
-                    <td>{v.identifier}</td>
-                    <td>{v.name || '—'}</td>
-                    <td>{v.eligible ? 'Oui' : 'Non'}</td>
-                    
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {filteredVoters.length > voterLimit && (
-            <div className="manage-more">
-              <button className="btn-secondary" onClick={() => setVoterLimit((n) => n + 25)}>
-                Afficher plus ({filteredVoters.length - voterLimit} restants)
-              </button>
-            </div>
-          )}
-          {filteredVoters.length === 0 && <p className="manage-empty">Aucun votant ne correspond à la recherche.</p>}
-        </section>
-      )}
     </div>
   );
 }

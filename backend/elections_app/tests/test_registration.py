@@ -342,3 +342,23 @@ class DeviceSignalTests(RegistrationBase):
         res = self.register({'identifier': 'DV004', 'name': 'Bob', 'email': 'b@example.com'}, device_id='device-bbb-12345678')
         self.assertEqual(res.status_code, 201)
         self.assertEqual(res.json()['status'], 'approved')
+
+
+class VoterElectionScopeTests(RegistrationBase):
+    def test_voters_are_scoped_per_election(self):
+        from elections_app.models import Election
+        self.schedule_future()
+        self.assertEqual(self.configure(registration_mode='open', registration_fields=OPEN_FIELDS).status_code, 200)
+        other = Election.objects.create(institution=self.inst, title='Autre élection', slug='autre-election',
+                                        registration_mode='open', registration_fields=OPEN_FIELDS,
+                                        registration_auto_approve=True)
+        res = self.register({'identifier': 'SCOPE1', 'name': 'Alice', 'email': 'alice@example.com'})
+        self.assertEqual(res.status_code, 201, res.content)
+
+        self.owner()
+        r1 = self.client.get(f'/api/voters/?election={self.election.id}')
+        r2 = self.client.get(f'/api/voters/?election={other.id}')
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual([v['identifier'] for v in r1.data], ['SCOPE1'])
+        self.assertEqual(list(r2.data), [])

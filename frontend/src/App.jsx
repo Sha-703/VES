@@ -7,8 +7,9 @@ import logo from './assets/logo-white.svg'
 import Home from './pages/Home'
 import InstitutionLogin from './pages/InstitutionLogin'
 import VoterLogin from './pages/VoterLogin'
-import { Footer } from './components/FormComponents'
 import ServerStatusBanner from './components/ServerStatusBanner'
+import AdminShell from './components/layout/AdminShell'
+import PublicShell from './components/layout/PublicShell'
 
 // Autres pages : chargées à la demande (le premier affichage télécharge beaucoup moins de code,
 // ce qui compte sur les connexions lentes). La page des résultats embarque aussi Chart.js.
@@ -17,6 +18,7 @@ const InstitutionDashboard = lazy(() => import('./pages/InstitutionDashboard'))
 const Contact = lazy(() => import('./pages/Contact'))
 const ManageElection = lazy(() => import('./pages/ManageElection'))
 const ManageCandidates = lazy(() => import('./pages/ManageCandidates'))
+const ManageVoters = lazy(() => import('./pages/ManageVoters'))
 const ElectionResults = lazy(() => import('./pages/ElectionResults'))
 const ElectionAuditPage = lazy(() => import('./pages/ElectionAuditPage'))
 const ImportHistory = lazy(() => import('./pages/ImportHistory'))
@@ -63,6 +65,7 @@ function AppRoutes() {
       <Route path="/institution/election/new" element={<CreateElection />} />
       <Route path="/institution/election/:electionId" element={<ManageElection />} />
       <Route path="/institution/election/:electionId/candidates" element={<ManageCandidates />} />
+      <Route path="/institution/election/:electionId/voters" element={<ManageVoters />} />
       <Route path="/institution/election/:electionId/results" element={<ElectionResults />} />
       <Route path="/institution/election/:electionId/journal" element={<ElectionAuditPage />} />
 
@@ -97,31 +100,25 @@ function AppContent() {
     )
   }
 
-  return (
-    <div className="app-root">
-      {/* HashRouter : on ne doit pas modifier le hash de l'URL, sinon la navigation casse -> on déplace juste le focus */}
-      <a
-        href="#contenu-principal"
-        className="skip-link"
-        onClick={(e) => { e.preventDefault(); document.getElementById('contenu-principal')?.focus(); }}
-      >
-        Aller au contenu
-      </a>
-      <ServerStatusBanner />
-      <header className="app-header" style={{ padding: '8px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <img src={logo} alt="VES logo" style={{ height: 28 }} />
-          <strong style={{ fontSize: 15, letterSpacing: '0.01em' }}>VES — Vote Électronique Sûr</strong>
-        </div>
-      </header>
-      <main id="contenu-principal" tabIndex={-1} className="app-main">
+  // Toutes les pages d'administration partagent la même coquille (sidebar + topbar + mode sombre)
+  if (location.pathname.startsWith('/institution/') || location.pathname === '/contact') {
+    return (
+      <AdminShell>
         <Suspense fallback={<PageLoader />}>
           <AppRoutes />
         </Suspense>
-      </main>
-      <Footer />
-    </div>
+      </AdminShell>
+    )
+  }
+
+  return (
+    <PublicShell>
+      <Suspense fallback={<PageLoader />}>
+        <AppRoutes />
+      </Suspense>
+    </PublicShell>
   )
+
 }
 
 export default function App() {
