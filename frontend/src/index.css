@@ -2155,3 +2155,122 @@ button:disabled, .button:disabled {
 .public-footer { border-top: 1px solid #E5EAF3; background: #fff; padding: 10px 20px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 11px; color: #64748B; }
 .public-footer a { color: #0B4FE0; text-decoration: none; font-weight: 600; }
 @media (max-width: 600px) { .public-topbar { padding: 0 12px; } .public-topbar__brand strong { font-size: 12px; } .public-main { padding: 16px 12px 36px; } }
+
+/* ===== Harmonisation globale : nouveau design sur TOUTES les pages, sans exception ===== */
+body { background: #F8FAFF; color: #0F1B3D; }
+[data-theme="dark"] body, [data-theme="dark"] .public-shell, [data-theme="dark"] .admin-shell { background: #0B1220; }
+
+/* Cartes et formulaires */
+.card, .form-container, .voter-election-card, .voter-ballot-card, .auth-card {
+  background: #FFFFFF;
+  border: 1px solid #E5EAF3;
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+  padding: 20px;
+}
+.card { padding: 20px; }
+.form-group label { font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 5px; }
+input, textarea, select {
+  border: 1px solid #DBE3EC;
+  border-radius: 10px;
+  background: #FFFFFF;
+  color: #0F1B3D;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+input:focus, textarea:focus, select:focus { outline: 2px solid rgba(11,79,224,0.25); border-color: #0B4FE0; }
+
+/* Boutons : même famille que le dashboard */
+button, .button {
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  min-height: 40px;
+  padding: 9px 16px;
+}
+.btn-primary, .button.btn-primary { background: linear-gradient(135deg, #0B4FE0, #2563EB); color: #fff; box-shadow: 0 3px 10px rgba(11,79,224,0.2); }
+.btn-secondary, .button.btn-secondary { background: #475569; color: #fff; }
+.btn-success { background: linear-gradient(135deg, #16A34A, #22C55E); color: #fff; }
+.btn-danger { background: linear-gradient(135deg, #DC2626, #EF4444); color: #fff; }
+.btn-small, .btn-small { padding: 6px 12px; min-height: 32px; font-size: 12px; }
+
+/* En-têtes, badges, options de vote, attestation */
+.header, .page-head { background: linear-gradient(135deg, #0B4FE0, #2563EB); color: #fff; border-radius: 12px; padding: 18px 22px; }
+.header h1, .header h2, .page-title { color: #fff; }
+.badge { background: #EAF1FF; color: #0B4FE0; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 5px 10px; }
+.vote-option { border: 1px solid #E5EAF3; border-radius: 12px; background: #fff; padding: 14px; }
+.vote-option.is-selected { border: 2px solid #0B4FE0; background: #EAF1FF; }
+.vote-option__name { color: #0F1B3D; font-size: 15px; }
+.vote-option__meta { color: #64748B; }
+.receipt__ref { border: 2px dashed #93C5FD; background: #F4F8FF; border-radius: 10px; }
+.alert { border-radius: 10px; font-size: 13px; }
+
+/* Borne de vote : mêmes couleurs, format kiosque conservé */
+.kiosk { background: #F8FAFF; color: #0F1B3D; }
+.kiosk__title, .kiosk__name { color: #0F1B3D; }
+.kiosk__candidate { background: #fff; border: 3px solid #E5EAF3; border-radius: 16px; color: #0F1B3D; }
+.kiosk__candidate:active, .kiosk__candidate:focus-visible { border-color: #0B4FE0; background: #EAF1FF; }
+.kiosk__number { color: #0B4FE0; }
+.kiosk__confirm-photo { border-color: #0B4FE0; }
+.kiosk__meta { color: #64748B; }
+
+/* Contrôles de thème */
+.public-topbar__theme, .auth-theme-toggle {
+  width: 34px; height: 34px; border: 1px solid #E5EAF3; border-radius: 10px;
+  background: #F8FAFF; cursor: pointer; display: grid; place-items: center; font-size: 15px;
+}
+.auth-theme-toggle { position: absolute; top: 16px; right: 16px; z-index: 3; background: rgba(255,255,255,0.9); border: 0; }
+.public-topbar__actions { display: flex; align-items: center; gap: 10px; }
+
+/* ===== Mode sombre global : TOUTES les pages (institution + électeur + login + kiosque) ===== */
+[data-theme="dark"] .public-topbar,
+[data-theme="dark"] .public-footer,
+[data-theme="dark"] .card,
+[data-theme="dark"] .form-container,
+[data-theme="dark"] .voter-election-card,
+[data-theme="dark"] .voter-ballot-card,
+[data-theme="dark"] .vote-option,
+[data-theme="dark"] .auth-card,
+[data-theme="dark"] .kiosk__candidate,
+[data-theme="dark"] .modal-window { background: #111C30 !important; border-color: #1E2C44 !important; color: #E2E8F0 !important; }
+[data-theme="dark"] .public-topbar__brand strong,
+[data-theme="dark"] h1, [data-theme="dark"] h2, [data-theme="dark"] h3, [data-theme="dark"] h4,
+[data-theme="dark"] .vote-option__name, [data-theme="dark"] .kiosk__title,
+[data-theme="dark"] .kiosk__name, [data-theme="dark"] .kiosk__center { color: #F1F5F9 !important; }
+[data-theme="dark"] p, [data-theme="dark"] .muted, [data-theme="dark"] label,
+[data-theme="dark"] small, [data-theme="dark"] .vote-option__meta,
+[data-theme="dark"] .kiosk__meta, [data-theme="dark"] .public-footer { color: #94A3B8 !important; }
+[data-theme="dark"] input, [data-theme="dark"] textarea, [data-theme="dark"] select,
+[data-theme="dark"] .public-topbar__theme, [data-theme="dark"] .auth-theme-toggle,
+[data-theme="dark"] .vote-option { background: #17253C !important; border-color: #243754 !important; color: #E2E8F0 !important; }
+[data-theme="dark"] .btn-secondary { background: #243754; color: #E2E8F0; border: 1px solid #334C70; }
+[data-theme="dark"] .vote-option.is-selected { background: #1D335C !important; border-color: #7DB0FF !important; }
+[data-theme="dark"] .badge { background: #1D335C; color: #93C5FD; }
+[data-theme="dark"] .receipt__ref { background: #17253C; border-color: #2A4C8A; }
+[data-theme="dark"] .kiosk { background: #0B1220; }
+[data-theme="dark"] .public-topbar__contact, [data-theme="dark"] .public-footer a,
+[data-theme="dark"] a { color: #7DB0FF; }
+[data-theme="dark"] .auth-aside { background: linear-gradient(150deg, #10244A, #173A72); }
+[data-theme="dark"] .auth-panel { background: #0B1220; }
+
+/* Bouton de changement de thème refait (identique partout) */
+.ves-theme-toggle {
+  width: 38px;
+  height: 38px;
+  border: 1px solid #E5EAF3;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: #0F1B3D;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  box-shadow: 0 2px 6px rgba(15,23,42,0.05);
+  transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.ves-theme-toggle:hover { background: #EAF1FF; transform: translateY(-1px); box-shadow: 0 4px 10px rgba(11,79,224,0.14); }
+.ves-theme-toggle:active { transform: none; }
+.auth-theme-toggle { position: absolute; top: 16px; right: 16px; z-index: 3; background: rgba(255,255,255,0.92); }
+[data-theme="dark"] .ves-theme-toggle { background: #17253C; border-color: #243754; color: #E2E8F0; }
+[data-theme="dark"] .ves-theme-toggle:hover { background: #1D335C; }

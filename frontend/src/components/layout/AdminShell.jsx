@@ -42,6 +42,7 @@ export default function AdminShell({ children }) {
   }, [dark]);
 
   useEffect(() => {
+    if (!localStorage.getItem('token')) return;
     getMyInstitution().then((r) => setInstitution(r.data)).catch(() => {});
     getElections().then((r) => setElections(r.data || [])).catch(() => {});
   }, [location.pathname]);

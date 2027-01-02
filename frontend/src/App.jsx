@@ -101,7 +101,7 @@ function AppContent() {
   }
 
   // Toutes les pages d'administration partagent la même coquille (sidebar + topbar + mode sombre)
-  if (location.pathname.startsWith('/institution/') || location.pathname === '/contact') {
+  if (location.pathname.startsWith('/institution/')) {
     return (
       <AdminShell>
         <Suspense fallback={<PageLoader />}>
